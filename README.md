@@ -124,9 +124,13 @@ Double-click `run.bat` or run in PowerShell / Command Prompt:
 
 ## 📖 How-To Guides
 
-### 1. How to Ask Questions and Clear Workspace
+### 1. How to Ask Questions, Inspect Traces, and Clear Workspace
 * Type a natural language question in the query input bar or click any of the prompt chips (e.g. *"Sales by Category"*, *"Segment Churn Rates"*).
 * Click **Ask Agents** or press `Enter`.
+* **Inspect Pipeline Trace**: Click **Pipeline Trace** in the results header or the **Trace** button on any history row to open the Multi-Agent Observability Inspector.
+  * Switch between **Stage Tabs** (focused inspection of Stage 1 to 4) and **All Stages** (waterfall timeline view).
+  * Review the exact prompt sent to Gemini, raw LLM outputs, audited SQL syntax, execution metrics, and explicit agent handoffs.
+  * Use one-click copy buttons for prompts, responses, formatted SQL, and complete trace JSON.
 * To clear input and results, use:
   * In-field **`✕` button** for instant input clearing.
   * Header **Clear Workspace** button to reset both input and results.
@@ -181,6 +185,7 @@ Configuration settings are loaded from `.env`:
 | `/api/dashboard` | `GET` | Aggregates revenue, customer active rate, and CSAT metrics |
 | `/api/history` | `GET` | Retrieves recent query runs from `query_history` |
 | `/api/history/{id}` | `GET` | Retrieves a single query execution run by ID |
+| `/api/history/{id}/trace` | `GET` | Retrieves multi-agent observability trace telemetry and handoffs |
 | `/api/history/export` | `GET` | Exports history runs as JSON bundle or CSV (`?format=json|csv`) |
 | `/api/history/import` | `POST` | Imports query history runs from a JSON bundle |
 | `/api/history` | `DELETE` | Clears all query execution history from the database |

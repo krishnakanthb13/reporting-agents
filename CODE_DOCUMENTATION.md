@@ -222,7 +222,12 @@ The frontend is cleanly decoupled from Python backend logic into dedicated web a
 * **Customer Distribution Chart**: Doughnut chart breaking down customer tiers.
 
 ### 5. Audit Trail & History Viewer (`#tab-history`)
-* **Chronological Table**: Displays run ID, query, status badge, latency (ms), rows, summary insights, and timestamp.
+* **Chronological Table & Responsive Text Wrapping**: Displays run ID, query (wrapped cleanly with `.history-query-cell` without horizontal clipping), status badge, latency (ms), rows, summary insights, and timestamp.
+* **Pipeline Observability & Trace Action**: Each historical record provides a dedicated **Trace** action button (`openObservabilityModal(historyId)`) allowing deep inspection of prompt telemetry, raw LLM outputs, metrics, and agent handoffs.
+* **Anti-Duplicate History Protection**:
+  * 10-second debounce in `run_reporting_agent()` updates recent identical queries rather than polluting the database.
+  * Diagnostic test runs (`/api/diagnostics/test-pipeline`) pass `record_history=False` to isolate test runs from user audit logs.
+  * Import deduplication skips already-recorded `(user_query, created_at)` tuples.
 * **Export Engine**:
   * `exportHistoryJSON()`: Downloads all runs as a formatted JSON bundle with metadata.
   * `exportHistoryCSV()`: Downloads query runs in CSV format.
@@ -230,6 +235,18 @@ The frontend is cleanly decoupled from Python backend logic into dedicated web a
 * **Import Engine**:
   * `handleHistoryFileImport(event)`: Reads uploaded `.json` files via `FileReader`, submits them to `/api/history/import`, and refreshes the view.
 * **Re-Run Action**: Transcribes any historical query back into the Ask Question input and automatically switches tabs.
+
+### 6. Multi-Agent Observability & Trace Inspector (`#observabilityModal`)
+* **Glass-Box Telemetry**: End-to-end auditability into what happened at each level of the 4-stage pipeline.
+* **Interactive Navigation**:
+  * **Stage Tabs (Focused View)**: Allows dedicated inspection of Stage 1 (Text-to-SQL), Stage 2 (Execution & Guardrails), Stage 3 (Visualization Specialist), or Stage 4 (Executive Insights).
+  * **All Stages (Waterfall View)**: Renders the continuous end-to-end execution sequence with visual handoff flow connectors (`Stage N ➔ Stage N+1`).
+* **Stage Telemetry Components**:
+  * **Prompt Sent to AI / Engine Input**: Shows exact prompt text and schema context injected, with one-click "Copy Prompt".
+  * **Raw AI Output / Direct LLM Response**: Unfiltered LLM output or deterministic rule evaluation, with one-click "Copy Response".
+  * **Structured Output Artifact**: Audited SQL syntax (with syntax highlighting tokens), execution metric cards, chart specification, or executive briefing cards.
+  * **Downstream Agent Handoff**: Explains explicitly what data was passed and how the downstream agent consumed it.
+* **Legacy Run Synthesizer**: Generates retroactive, deterministic trace payloads for historical runs recorded prior to schema migration.
 
 ### 6. System & API Diagnostics (`#tab-diagnostics`)
 * **Header Status Pill**: Real-time status badge in the header (`🟢 Gemini LLM Active` or `🟡 Mode: Offline Heuristics`).
@@ -387,7 +404,8 @@ CREATE TABLE query_history (
     execution_time_ms REAL NOT NULL,
     row_count INTEGER DEFAULT 0,
     summary_insights TEXT,
-    created_at TEXT NOT NULL
+    created_at TEXT NOT NULL,
+    observability_trace TEXT
 );
 ```
 

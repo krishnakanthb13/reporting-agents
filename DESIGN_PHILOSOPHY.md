@@ -60,6 +60,14 @@ Business operators do not want raw SQL queries; they want **verified answers, vi
   * **Presentation Separation (`templates/` & `static/`)**: Semantic HTML templates, CSS style systems, and client-side JavaScript controllers are decoupled from Python execution strings, enabling standard linting, asset caching, and intuitive developer extension.
   * **Slim Entry Point (`server.py`)**: The application runner remains concise (<70 lines), serving purely as an assembly and mounting hub.
 
+### Principle 8: Glass-Box Multi-Agent Observability & Explainability
+* Black-box AI chains where users cannot inspect prompts or intermediate transitions breed skepticism and hinder debugging.
+* ReportAgent turns the 4-stage pipeline into a completely transparent, glass-box experience:
+  * **Full Stage Telemetry**: Captures the exact prompt sent to AI, raw LLM text, audited SQL artifacts, execution metrics, and latency per stage.
+  * **Documented Agent Handoffs**: Every stage documents the exact payload passed to and consumed by the next agent in line.
+  * **Interactive Dual-Mode Inspection**: Supports focused Stage Tabs (for zero-distraction examination) and Waterfall Timeline view (for end-to-end flow).
+  * **Deduplication Guardrails**: Enforces debounce protection and isolates diagnostic test probes to preserve an immaculate compliance audit log.
+
 ---
 
 ## 4. Target Audience & Primary Use Cases

@@ -3,8 +3,8 @@
 ## 1. The Core Problem
 
 Traditional business intelligence (BI) suffers from a fundamental paradox:
-1. **The Modern BI Bottleneck**: Tools like Tableau, PowerBI, and Looker require specialized data teams to model schemas and build dashboards. Business stakeholders wait days or weeks for simple exploratory questions.
-2. **The Fragile Chat-to-SQL Trap**: Generic LLM wrappers that simply "convert text to SQL" consistently fail in production. Raw text-to-SQL models generate hallucinations, invent nonexistent columns, trigger unhandled database syntax crashes, or dump 5,000 raw rows without visual or executive synthesis.
+1. **The Modern BI Bottleneck**: Tools like Tableau, PowerBI, and Looker require specialized data engineering teams to model schemas, build dimensional cubes, and publish reports. Business stakeholders wait days or weeks for simple exploratory questions.
+2. **The Fragile Chat-to-SQL Trap**: Generic LLM wrappers that merely "convert text to SQL" consistently fail in production. Raw text-to-SQL models hallucinate tables, invent nonexistent columns, trigger unhandled database crashes, or dump 5,000 raw rows without visual or executive synthesis.
 
 Business operators do not want raw SQL queries; they want **verified answers, visual trends, and actionable recommendations**.
 
@@ -12,7 +12,7 @@ Business operators do not want raw SQL queries; they want **verified answers, vi
 
 ## 2. Why This Solution?
 
-**ReportAgent** bridges the gap between raw data and executive decision-making through a **4-stage closed-loop pipeline**:
+**ReportAgent** bridges the gap between raw relational data and executive decision-making through a **4-stage closed-loop pipeline**:
 
 1. **Schema Grounding**: The LLM is grounded in deterministic schema DDL, foreign keys, and enumerated samples.
 2. **Automated Self-Healing**: When a query fails (e.g. syntax error or column mismatch), the agent catches the error, reflects, and repairs the query autonomously.
@@ -26,19 +26,29 @@ Business operators do not want raw SQL queries; they want **verified answers, vi
 ### Principle 1: Zero-Friction Setup (Reality-First)
 * No external heavy database servers, containers, or distributed queues required to evaluate the system.
 * Built-in embedded SQLite database with automatic deterministic seeding of realistic business entities (`customers`, `products`, `orders`, `tickets`).
-* Single-click Windows launcher (`run.bat`) that verifies the environment, populates data, and opens the user's browser.
+* Single-click Windows launcher (`run.bat`) that verifies Python, populates data, and opens the user's default browser automatically.
 
-### Principle 2: Safe by Construction (Read-Only Guardrails)
-* The database connection and execution engine strictly forbid destructive operations (`INSERT`, `UPDATE`, `DELETE`, `DROP`, `ALTER`).
+### Principle 2: Safe by Construction (Read-Only Guardrails & Credentials Safety)
+* The database execution engine strictly forbids destructive operations (`INSERT`, `UPDATE`, `DELETE`, `DROP`, `ALTER`).
 * AST/regex validation blocks write attempts before queries ever reach SQLite.
+* **Safe Credentials Protocol**: API keys are never transmitted in unmasked plain-text to the browser, never logged in terminal output, and never committed to source control.
 
-### Principle 3: Graceful Degradation (Offline First)
-* While ReportAgent supports Google Gemini models (`gemini-2.5-flash`), it does **not** hard-fail when an API key is missing.
-* A built-in semantic pattern matcher handles core operational queries out-of-the-box, ensuring zero-configuration evaluation.
+### Principle 3: Graceful Degradation & Dual-Engine Resilience
+* While ReportAgent supports Google DeepMind Gemini models (`gemini-2.5-flash`), it does **not** hard-fail when an API key is missing or when the system is offline.
+* A built-in deterministic semantic pattern matcher handles core operational queries out-of-the-box, ensuring zero-configuration evaluation and 100% operational uptime.
 
 ### Principle 4: Full Auditability & Trust
 * Business leaders only trust AI outputs when they can inspect the underlying math.
 * ReportAgent displays the exact generated SQL query, execution latency, row count, and raw data extract directly beside every chart and insight.
+* A dedicated **System & API Diagnostics** viewer provides live connectivity probes, latency measurements, database integrity verification, and an activity stream log.
+
+### Principle 5: Portability & Cross-Environment Reproducibility
+* Insights and audit histories should not remain trapped inside an ephemeral local machine.
+* ReportAgent provides standardized, versioned JSON bundles and CSV exports that allow query runs and executive findings to be backed up, archived, or imported seamlessly into another ReportAgent instance.
+
+### Principle 6: Data-Dense & Ergonomic User Experience
+* Professional analytical tools must avoid wasteful consumer-app whitespace.
+* ReportAgent emphasizes data density: clickable table button pills with upfront row counts, rich column headers with PK/FK tags, bidirectional relational lineage chips, frictionless clear controls (`✕`, `Esc`, `AbortController`), and 4 cyclic light and dark themes tailored to executive comfort.
 
 ---
 
@@ -48,8 +58,8 @@ Business operators do not want raw SQL queries; they want **verified answers, vi
 | :--- | :--- | :--- |
 | **Product Managers** | Waiting for analytics sprints to check feature adoption or churn by plan. | Ask: *"Which customer segment had the highest churn?"* $\to$ Instant answer + chart. |
 | **Operations Leads** | Monitoring ticket backlogs and customer satisfaction trends. | Ask: *"Show ticket volume and average CSAT by priority."* $\to$ Immediate operational breakdown. |
-| **Executive Leadership** | Needing instant revenue and performance visibility before meetings. | Real-time Dashboard KPIs + ad-hoc natural language queries. |
-| **Data Engineers** | Overwhelmed by repetitive "pull this report" requests. | Deploy ReportAgent to enable self-service business reporting. |
+| **Executive Leadership** | Needing instant revenue and performance visibility before meetings. | Real-time Dashboard KPIs + ad-hoc natural language queries + exportable findings. |
+| **Data Engineers** | Overwhelmed by repetitive "pull this report" requests. | Deploy ReportAgent to enable self-service business reporting with guaranteed read-only safety. |
 
 ---
 
@@ -57,7 +67,7 @@ Business operators do not want raw SQL queries; they want **verified answers, vi
 
 | Decision | Chosen Path | Trade-off Accepted |
 | :--- | :--- | :--- |
-| **Storage Engine** | Embedded SQLite | High portability and zero setup; not suited for multi-terabyte distributed analytical queries (easily swappable to PostgreSQL or DuckDB). |
+| **Storage Engine** | Embedded SQLite | High portability and zero setup; not suited for multi-terabyte distributed analytical queries (easily swappable to DuckDB or PostgreSQL). |
 | **Frontend Framework** | Vanilla JS + Chart.js SPA via FastAPI | Zero build steps (no `npm run build`), instant startup; less component reusability than full React/Next.js. |
 | **Agent Topology** | Deterministic Linear 4-Stage Chain | Highly predictable latency (30–80ms locally); less open-ended exploration than unbounded multi-agent swarms. |
-
+| **History Portability** | JSON & CSV Bundles | Lightweight, universally importable across instances; requires manual file transfer rather than centralized cloud syncing. |

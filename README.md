@@ -18,12 +18,16 @@
   2. **Agent 2 (SQL Runner & Healer)**: Enforces strict read-only execution guardrails (`SELECT` only) with automated error trapping and retry self-healing.
   3. **Agent 3 (Visualizer)**: Automatically inspects data shapes to generate optimal interactive Chart.js visualizations (Bar, Line, Doughnut).
   4. **Agent 4 (Executive Insights)**: Formulates quantifiable headlines, bulleted takeaways, and actionable strategic recommendations.
-* **🖥️ 5 Integrated Viewers**:
-  * **Ask Question**: Conversational query bar with prompt chips and real-time agent workflow indicators.
-  * **Data Sets Viewer**: Live table browser with row counts, sorting, and pagination.
-  * **Metadata / Schema Viewer**: Introspects tables, column datatypes, primary keys, and foreign-key relationships.
+* **🖥️ 6 Integrated Viewers**:
+  * **Ask Question**: Conversational query bar with instant in-field clear (`✕`), header `Clear Workspace`, card `Start New Question`, keyboard shortcuts (`Esc`, `Enter`), request abort capability, prompt chips, and 4-stage pipeline indicators.
+  * **Data Sets Viewer**: Clickable table button pills with live row counts, rich column headers with PK/FK tags and data types, active table metadata banner, live client-side filtering, and CSV export.
+  * **Metadata / Schema Viewer**: Introspects tables, column datatypes, primary keys, and bidirectional parent/child relational lineage chips.
   * **Dashboard Viewer**: Executive summary cards (Revenue, Customer Retention, CSAT) and category distributions.
-  * **History Viewer**: Chronological audit trail logging past queries, latencies, and output summaries.
+  * **History Viewer**: Chronological audit trail logging past queries, latencies, and output summaries, with **Download JSON bundle**, **Download CSV**, **Cross-instance Import JSON**, **Clear History**, and per-row JSON export.
+  * **System & API Status (Diagnostics)**: Real-time verification panel to probe Google Gemini LLM API connectivity, measure handshake latency, check SQLite database integrity, run 4-stage pipeline audits, and review live activity stream logs.
+* **🟢 Live API & System Status Indicator**: Pulsing status indicator pill in the top header (`🟢 Gemini LLM Active` vs `🟡 Mode: Offline Heuristics`), which can be clicked anytime to jump directly to the Diagnostics tab.
+* **🎨 4 Cyclic Themes**: Switch smoothly between 2 Dark themes (*Dark Obsidian*, *Midnight Cyber*) and 2 Light themes (*Clean Light*, *Warm Paper*) with adaptive scrollbars and dynamic Chart.js theme recoloring.
+* **🛡️ Safe Credentials Protocol**: Masked display in UI and API payloads (`AQ.A...Pecg`) ensuring zero sensitive token leakage.
 * **🪶 Zero Heavy Setup**: Runs entirely on embedded **SQLite** with pre-seeded synthetic SaaS business data.
 * **🚀 Zero-Click Windows Launcher**: Run `run.bat` to verify Python, auto-seed the database, start the server, and open `http://127.0.0.1:8096` in your default browser.
 
@@ -34,11 +38,12 @@
 ```mermaid
 flowchart TD
     subgraph UI ["Frontend Portal (http://127.0.0.1:8096)"]
-        UI_DS["Data Sets Viewer"]
-        UI_META["Metadata & Schema Viewer"]
-        UI_HIST["Query & Report History"]
-        UI_DASH["Interactive Dashboard View"]
-        UI_ASK["Natural Language 'Ask Question'"]
+        UI_ASK["Natural Language 'Ask Question'<br/>(In-Field Clear, Abort, Esc)"]
+        UI_DS["Data Sets Explorer<br/>(Button Pills, PK/FK Tags, Search)"]
+        UI_META["Metadata & Relational Lineage<br/>(Parent/Child Connections)"]
+        UI_DASH["Interactive Dashboard<br/>(KPIs & Category Charts)"]
+        UI_HIST["Query History & Audit Trail<br/>(Export/Import JSON & CSV)"]
+        UI_DIAG["System & API Diagnostics<br/>(Gemini Probe, Latency, Live Console)"]
     end
 
     subgraph AgentPipeline ["4-Stage Autonomous Pipeline"]
@@ -67,6 +72,8 @@ flowchart TD
     A4 --> UI_DASH
     A4 --> HISTSTORE
     UI_HIST <--> HISTSTORE
+    UI_DIAG <--> DB
+    UI_DIAG -->|Live Probe| AgentPipeline
 ```
 
 ---
@@ -74,7 +81,7 @@ flowchart TD
 ## 🚀 Quick Start
 
 ### Option A: One-Click Launch (Windows)
-Double-click `run.bat` or run:
+Double-click `run.bat` or run in PowerShell / Command Prompt:
 ```cmd
 .\run.bat
 ```
@@ -113,6 +120,37 @@ Double-click `run.bat` or run:
 
 ---
 
+## 📖 How-To Guides
+
+### 1. How to Ask Questions and Clear Workspace
+* Type a natural language question in the query input bar or click any of the prompt chips (e.g. *"Sales by Category"*, *"Segment Churn Rates"*).
+* Click **Ask Agents** or press `Enter`.
+* To clear input and results, use:
+  * In-field **`✕` button** for instant input clearing.
+  * Header **Clear Workspace** button to reset both input and results.
+  * Insights card **Start New Question** button.
+  * Keyboard shortcut **`Escape`**.
+
+### 2. How to Verify API Presence & Connectivity
+* Look at the **API Status Pill** in the top navigation bar (`🟢 Gemini LLM Active` or `🟡 Mode: Offline Heuristics`).
+* Click the pill or navigate to the **System & API Status** tab.
+* Click **Ping & Verify API** to test live round-trip latency to Google Gemini.
+* Click **Test 4-Stage Pipeline** to run an automated diagnostic audit through SQL synthesis, SQLite execution, chart generation, and executive insights.
+* Inspect real-time execution steps in the **Live Verification Console**.
+
+### 3. How to Export and Import Query History Across Machines
+* Go to the **History** tab.
+* Click **Download JSON** to download a complete, structured backup of all query runs (`reportagent_history_YYYYMMDD_HHMMSS.json`).
+* Click **Download CSV** for tabular export into Excel or Google Sheets.
+* On another computer or instance, open the **History** tab and click **Import JSON** to upload the JSON file. The system validates and merges all records into the local SQLite database.
+* To download an individual query run, click the **JSON** button on that row.
+
+### 4. How to Cycle Themes
+* Click the theme switcher button in the top right (`Dark Obsidian`, `Midnight Cyber`, `Clean Light`, `Warm Paper`).
+* Themes cycle sequentially; all backgrounds, card borders, scrollbars, and Chart.js color palettes adapt dynamically and persist across sessions via `localStorage`.
+
+---
+
 ## ⚙️ Configuration (`.env`)
 
 Configuration settings are loaded from `.env`:
@@ -126,7 +164,27 @@ Configuration settings are loaded from `.env`:
 | `LLM_MODEL` | `gemini-2.5-flash` | Gemini model identifier |
 | `APP_ENV` | `development` | Application runtime environment |
 
-> **Note**: If `GEMINI_API_KEY` is not provided, ReportAgent operates seamlessly offline using built-in semantic query matching and analytical heuristic engines.
+> **Dual-Engine Architecture**: If `GEMINI_API_KEY` is not provided, ReportAgent operates seamlessly offline using built-in semantic query matching and analytical heuristic engines.
+
+---
+
+## 🔌 API Endpoints Reference
+
+| Endpoint | Method | Description |
+| :--- | :--- | :--- |
+| `/` | `GET` | Serves the 6-viewer Single Page Application interface |
+| `/api/ask` | `POST` | Natural language query endpoint; executes 4-stage pipeline |
+| `/api/datasets` | `GET` | Returns paginated records, counts, and column metadata |
+| `/api/schema` | `GET` | Introspects tables, primary keys, foreign keys, and child links |
+| `/api/dashboard` | `GET` | Aggregates revenue, customer active rate, and CSAT metrics |
+| `/api/history` | `GET` | Retrieves recent query runs from `query_history` |
+| `/api/history/{id}` | `GET` | Retrieves a single query execution run by ID |
+| `/api/history/export` | `GET` | Exports history runs as JSON bundle or CSV (`?format=json|csv`) |
+| `/api/history/import` | `POST` | Imports query history runs from a JSON bundle |
+| `/api/history` | `DELETE` | Clears all query execution history from the database |
+| `/api/diagnostics` | `GET` | System health, database metadata, and masked credentials |
+| `/api/diagnostics/test-llm` | `POST` | Live connectivity and latency test to Google Gemini API |
+| `/api/diagnostics/test-pipeline`| `POST` | Automated end-to-end 4-stage agent pipeline verification |
 
 ---
 
@@ -178,4 +236,3 @@ For security vulnerabilities and responsible disclosure guidelines, please revie
 This project is licensed under the **GNU General Public License v3.0** (GPLv3). See [LICENSE](LICENSE) for details.
 
 Copyright (C) 2026 Krishna Kanth B.
-

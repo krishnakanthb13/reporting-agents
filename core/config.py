@@ -24,6 +24,25 @@ APP_ENV = os.environ.get("APP_ENV", "development")
 TEMPLATES_DIR = BASE_DIR / "templates"
 STATIC_DIR = BASE_DIR / "static"
 
+def ensure_db_schema():
+    """Guarantees schema integrity and verifies required columns like observability_trace exist."""
+    if not DB_PATH.exists():
+        return
+    try:
+        conn = sqlite3.connect(DB_PATH)
+        cur = conn.cursor()
+        cur.execute("PRAGMA table_info(query_history);")
+        cols = [r[1] for r in cur.fetchall()]
+        if cols and "observability_trace" not in cols:
+            cur.execute("ALTER TABLE query_history ADD COLUMN observability_trace TEXT;")
+            conn.commit()
+        conn.close()
+    except Exception as e:
+        print(f"[Schema] Migration notice: {e}")
+
+# Run automatic migration check on initialization
+ensure_db_schema()
+
 def get_db() -> sqlite3.Connection:
     """Provides a thread-safe connection to the SQLite database with Row factories."""
     conn = sqlite3.connect(DB_PATH)

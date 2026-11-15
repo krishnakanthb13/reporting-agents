@@ -117,11 +117,11 @@ def api_test_llm():
 
 @router.post("/diagnostics/test-pipeline")
 def api_test_pipeline():
-    """Runs a live end-to-end audit of all 4 reporting agent stages."""
+    """Runs a live end-to-end audit of all 4 reporting agent stages without cluttering user history."""
     test_query = "Show total sales by product category"
     start_time = time.time()
     try:
-        res = agent_pipeline.run_reporting_agent(test_query)
+        res = agent_pipeline.run_reporting_agent(test_query, record_history=False)
         total_time_ms = round((time.time() - start_time) * 1000, 1)
         return {
             "success": res.get("success", False),

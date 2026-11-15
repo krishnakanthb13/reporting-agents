@@ -13,7 +13,8 @@ import time
 import sqlite3
 import json
 from pathlib import Path
-from typing import Dict, Any, List, Optional
+from typing import Dict, Any, List, Optional, Tuple
+import datetime
 import sqlparse
 from dotenv import load_dotenv
 
@@ -119,9 +120,13 @@ def validate_readonly_sql(sql: str) -> bool:
 
 # --- STAGE 1: Text to SQL ---
 
-def generate_sql_llm(user_query: str, error_context: Optional[str] = None) -> str:
+def generate_sql_llm(user_query: str, error_context: Optional[str] = None, return_telemetry: bool = False):
     """Uses Gemini API if available, otherwise falls back to smart semantic rule engine."""
     api_key = os.environ.get("GEMINI_API_KEY")
+    start_time = time.perf_counter()
+    prompt = ""
+    raw_sql = ""
+
     if api_key:
         try:
             from google import genai
@@ -145,11 +150,35 @@ User Question: {user_query}
                 model=LLM_MODEL,
                 contents=prompt
             )
-            raw_sql = response.text.strip()
+            raw_sql = (response.text or "").strip()
             # Clean possible markdown formatting
-            raw_sql = re.sub(r"^```(?:sql)?\s*", "", raw_sql, flags=re.IGNORECASE)
-            raw_sql = re.sub(r"\s*```$", "", raw_sql)
-            return format_sql_query(raw_sql)
+            cleaned_sql = re.sub(r"^```(?:sql)?\s*", "", raw_sql, flags=re.IGNORECASE)
+            cleaned_sql = re.sub(r"\s*```$", "", cleaned_sql).strip()
+            formatted_sql = format_sql_query(cleaned_sql)
+            elapsed = round((time.perf_counter() - start_time) * 1000, 2)
+
+            if return_telemetry:
+                telemetry = {
+                    "stage_number": 1,
+                    "stage_name": "Text-to-SQL Agent",
+                    "agent_role": "Translates business questions into optimized SQLite queries with schema context injection.",
+                    "model": LLM_MODEL,
+                    "engine_mode": "Gemini API Active",
+                    "latency_ms": elapsed,
+                    "input": {
+                        "user_query": user_query,
+                        "schema_tables_injected": ["customers", "products", "orders", "support_tickets"],
+                        "error_context": error_context
+                    },
+                    "prompt_sent": prompt,
+                    "raw_llm_response": raw_sql,
+                    "output": {
+                        "generated_sql": formatted_sql
+                    },
+                    "handoff": "Formatted SQLite query passed to Stage 2 (Execution & Self-Healing Guardrail Agent)."
+                }
+                return formatted_sql, telemetry
+            return formatted_sql
         except Exception as e:
             print(f"[Agent 1] LLM call failed ({e}), falling back to heuristic engine.")
 
@@ -157,7 +186,7 @@ User Question: {user_query}
     q = user_query.lower()
     
     if "category" in q or "product" in q or "sales by" in q:
-        return """SELECT p.category, 
+        fallback_sql = """SELECT p.category, 
        ROUND(SUM(o.total_amount), 2) AS total_revenue,
        COUNT(o.order_id) AS total_orders,
        ROUND(AVG(o.total_amount), 2) AS avg_order_value
@@ -166,27 +195,24 @@ JOIN products p ON o.product_id = p.product_id
 WHERE o.payment_status = 'completed'
 GROUP BY p.category
 ORDER BY total_revenue DESC;"""
-
-    if "churn" in q or "status" in q:
-        return """SELECT segment,
+    elif "churn" in q or "status" in q:
+        fallback_sql = """SELECT segment,
        COUNT(*) AS total_customers,
        SUM(CASE WHEN status = 'churned' THEN 1 ELSE 0 END) AS churned_count,
        ROUND(100.0 * SUM(CASE WHEN status = 'churned' THEN 1 ELSE 0 END) / COUNT(*), 1) AS churn_rate_pct
 FROM customers
 GROUP BY segment
 ORDER BY churn_rate_pct DESC;"""
-
-    if "ticket" in q or "csat" in q or "support" in q or "priority" in q:
-        return """SELECT priority,
+    elif "ticket" in q or "csat" in q or "support" in q or "priority" in q:
+        fallback_sql = """SELECT priority,
        COUNT(*) AS total_tickets,
        SUM(CASE WHEN status = 'resolved' THEN 1 ELSE 0 END) AS resolved_count,
        ROUND(AVG(csat_score), 2) AS avg_csat_score
 FROM support_tickets
 GROUP BY priority
 ORDER BY total_tickets DESC;"""
-
-    if "top customer" in q or "highest spend" in q or "vip" in q:
-        return """SELECT c.name, c.segment, c.region, c.plan_tier,
+    elif "top customer" in q or "highest spend" in q or "vip" in q:
+        fallback_sql = """SELECT c.name, c.segment, c.region, c.plan_tier,
        ROUND(SUM(o.total_amount), 2) AS lifetime_value,
        COUNT(o.order_id) AS total_orders
 FROM customers c
@@ -195,9 +221,8 @@ WHERE o.payment_status = 'completed'
 GROUP BY c.customer_id
 ORDER BY lifetime_value DESC
 LIMIT 10;"""
-
-    if "region" in q:
-        return """SELECT region,
+    elif "region" in q:
+        fallback_sql = """SELECT region,
        COUNT(*) AS customer_count,
        ROUND(SUM(monthly_spend), 2) AS total_monthly_revenue,
        ROUND(AVG(monthly_spend), 2) AS avg_spend_per_customer
@@ -205,9 +230,8 @@ FROM customers
 WHERE status = 'active'
 GROUP BY region
 ORDER BY total_monthly_revenue DESC;"""
-
-    if "trend" in q or "monthly" in q or "over time" in q:
-        return """SELECT strftime('%Y-%m', order_date) AS month,
+    elif "trend" in q or "monthly" in q or "over time" in q:
+        fallback_sql = """SELECT strftime('%Y-%m', order_date) AS month,
        ROUND(SUM(total_amount), 2) AS monthly_revenue,
        COUNT(order_id) AS order_volume
 FROM orders
@@ -215,9 +239,8 @@ WHERE payment_status = 'completed'
 GROUP BY month
 ORDER BY month ASC
 LIMIT 12;"""
-
-    # Generic fallback: summary of orders by month
-    return """SELECT p.product_name,
+    else:
+        fallback_sql = """SELECT p.product_name,
        p.category,
        COUNT(o.order_id) AS units_sold,
        ROUND(SUM(o.total_amount), 2) AS total_sales
@@ -228,24 +251,73 @@ GROUP BY p.product_id
 ORDER BY total_sales DESC
 LIMIT 10;"""
 
+    formatted_sql = format_sql_query(fallback_sql)
+    elapsed = round((time.perf_counter() - start_time) * 1000, 2)
+    if return_telemetry:
+        telemetry = {
+            "stage_number": 1,
+            "stage_name": "Text-to-SQL Agent",
+            "agent_role": "Translates business questions into optimized SQLite queries using semantic template matching.",
+            "model": "Offline Semantic Pattern Engine",
+            "engine_mode": "Offline Heuristic Fallback" if api_key else "Offline Heuristic Rules",
+            "latency_ms": elapsed,
+            "input": {
+                "user_query": user_query,
+                "schema_tables_injected": ["customers", "products", "orders", "support_tickets"],
+                "error_context": error_context
+            },
+            "prompt_sent": f"Semantic token pattern match on: '{user_query}' against business query templates.",
+            "raw_llm_response": fallback_sql,
+            "output": {
+                "generated_sql": formatted_sql
+            },
+            "handoff": "Formatted SQLite query passed to Stage 2 (Execution & Self-Healing Guardrail Agent)."
+        }
+        return formatted_sql, telemetry
+    return formatted_sql
+
 # --- STAGE 2: Execution & Self-Healing Loop ---
 
-def execute_sql_with_healing(sql_query: str, user_query: str, max_retries: int = 1) -> Dict[str, Any]:
+def execute_sql_with_healing(sql_query: str, user_query: str, max_retries: int = 1, return_telemetry: bool = False) -> Dict[str, Any]:
     current_sql = sql_query
     retries = 0
     start_time = time.perf_counter()
+    healing_log = []
 
     while retries <= max_retries:
         if not validate_readonly_sql(current_sql):
-            return {
+            elapsed = round((time.perf_counter() - start_time) * 1000, 2)
+            formatted_sql = format_sql_query(current_sql)
+            res = {
                 "success": False,
                 "error": "Query rejected by security guardrail: only SELECT/WITH statements are permitted.",
-                "sql": current_sql,
+                "sql": formatted_sql,
                 "rows": [],
                 "columns": [],
-                "execution_time_ms": 0.0,
+                "execution_time_ms": elapsed,
                 "retries": retries
             }
+            if return_telemetry:
+                res["stage_telemetry"] = {
+                    "stage_number": 2,
+                    "stage_name": "Execution & Self-Healing Guardrail Agent",
+                    "agent_role": "Enforces read-only safety policies and verifies SQLite transaction constraints.",
+                    "latency_ms": elapsed,
+                    "input": {
+                        "sql": formatted_sql,
+                        "guardrail_checks": ["validate_readonly_sql", "PRAGMA query_only = ON;"]
+                    },
+                    "actions_taken": "Security guardrail REJECTED query containing unauthorized statements.",
+                    "retries": retries,
+                    "healing_triggered": False,
+                    "output": {
+                        "execution_status": "REJECTED",
+                        "row_count": 0,
+                        "columns": []
+                    },
+                    "handoff": "Execution rejected; passing security violation to error synthesizer."
+                }
+            return res
 
         try:
             conn = get_db_connection()
@@ -259,9 +331,9 @@ def execute_sql_with_healing(sql_query: str, user_query: str, max_retries: int =
 
             elapsed = round((time.perf_counter() - start_time) * 1000, 2)
             rows = [dict(zip(columns, row)) for row in results]
-
             formatted_sql = format_sql_query(current_sql)
-            return {
+
+            res = {
                 "success": True,
                 "error": None,
                 "sql": formatted_sql,
@@ -270,30 +342,84 @@ def execute_sql_with_healing(sql_query: str, user_query: str, max_retries: int =
                 "execution_time_ms": elapsed,
                 "retries": retries
             }
+            if return_telemetry:
+                res["stage_telemetry"] = {
+                    "stage_number": 2,
+                    "stage_name": "Execution & Self-Healing Guardrail Agent",
+                    "agent_role": "Validates read-only safety policies, executes query under SQLite transaction locks, and invokes automated self-healing if errors occur.",
+                    "latency_ms": elapsed,
+                    "input": {
+                        "sql": formatted_sql,
+                        "guardrail_checks": ["validate_readonly_sql (anti-injection regex)", "PRAGMA query_only = ON;"]
+                    },
+                    "actions_taken": "Read-only validation passed. Executed query against SQLite reporting_agent.db." if retries == 0 else f"Self-healed query executed successfully after {retries} retry.",
+                    "retries": retries,
+                    "healing_triggered": retries > 0,
+                    "healing_log": healing_log,
+                    "output": {
+                        "execution_status": "SUCCESS",
+                        "row_count": len(rows),
+                        "columns": columns,
+                        "sample_rows": rows[:5]
+                    },
+                    "handoff": f"Returned {len(rows)} records across {len(columns)} columns passed concurrently to Stage 3 (Visualization Specialist) and Stage 4 (Executive Insights Agent)."
+                }
+            return res
         except sqlite3.Error as e:
             error_msg = str(e)
+            healing_log.append({"attempt": retries + 1, "failed_sql": current_sql, "error": error_msg})
             if retries < max_retries:
                 # Attempt self-healing
                 retries += 1
                 current_sql = generate_sql_llm(user_query, error_context=f"SQL: {current_sql}\nError: {error_msg}")
             else:
                 elapsed = round((time.perf_counter() - start_time) * 1000, 2)
-                return {
+                formatted_sql = format_sql_query(current_sql)
+                res = {
                     "success": False,
                     "error": error_msg,
-                    "sql": format_sql_query(current_sql),
+                    "sql": formatted_sql,
                     "rows": [],
                     "columns": [],
                     "execution_time_ms": elapsed,
                     "retries": retries
                 }
+                if return_telemetry:
+                    res["stage_telemetry"] = {
+                        "stage_number": 2,
+                        "stage_name": "Execution & Self-Healing Guardrail Agent",
+                        "agent_role": "Executes query against SQLite database with error recovery.",
+                        "latency_ms": elapsed,
+                        "input": {"sql": formatted_sql},
+                        "actions_taken": f"Execution failed after {retries} attempts: {error_msg}",
+                        "retries": retries,
+                        "healing_triggered": True,
+                        "healing_log": healing_log,
+                        "output": {"execution_status": "ERROR", "error_message": error_msg, "row_count": 0, "columns": []},
+                        "handoff": "Query execution failed; passed error trace to Stage 4 (Insights Agent)."
+                    }
+                return res
 
 # --- STAGE 3: Visualization Generator ---
 
-def generate_visualization_spec(columns: List[str], rows: List[Dict[str, Any]]) -> Dict[str, Any]:
+def generate_visualization_spec(columns: List[str], rows: List[Dict[str, Any]], return_telemetry: bool = False):
     """Inspects tabular results and creates an interactive Chart.js configuration."""
+    start_time = time.perf_counter()
     if not rows or not columns:
-        return {"chart_type": "none", "config": None}
+        res = {"chart_type": "none", "config": None}
+        if return_telemetry:
+            telemetry = {
+                "stage_number": 3,
+                "stage_name": "Visualization Specialist Agent",
+                "agent_role": "Evaluates tabular data shape and metric types to design an interactive Chart.js configuration.",
+                "latency_ms": 0.1,
+                "input": {"columns": columns, "row_count": len(rows)},
+                "decision_logic": "No tabular data returned; chart generation bypassed.",
+                "output": {"chart_type": "none"},
+                "handoff": "Empty visualization spec passed to client."
+            }
+            return res, telemetry
+        return res
 
     # Identify label column (first text column) and numeric columns
     label_col = columns[0]
@@ -346,22 +472,68 @@ def generate_visualization_spec(columns: List[str], rows: List[Dict[str, Any]]) 
             "fill": chart_type == "line"
         })
 
-    return {
+    spec = {
         "chart_type": chart_type,
         "labels": labels,
         "datasets": datasets,
         "title": f"{label_col.replace('_', ' ').title()} Analysis"
     }
+    elapsed = round((time.perf_counter() - start_time) * 1000, 2)
+
+    if return_telemetry:
+        telemetry = {
+            "stage_number": 3,
+            "stage_name": "Visualization Specialist Agent",
+            "agent_role": "Analyzes dimensional cardinality and quantitative distributions to determine optimal Chart.js presentation.",
+            "latency_ms": elapsed,
+            "input": {
+                "columns": columns,
+                "row_count": len(rows),
+                "detected_label_column": label_col,
+                "detected_metric_columns": numeric_cols
+            },
+            "decision_logic": f"Analyzed {len(columns)} attributes. Categorical dimension '{label_col}' mapped to '{chart_type}' chart with {len(datasets)} metric series.",
+            "output": {
+                "chart_type": chart_type,
+                "labels_count": len(labels),
+                "datasets": [d.get("label") for d in datasets],
+                "chart_title": spec.get("title")
+            },
+            "handoff": "Interactive Chart.js specification prepared for client canvas rendering."
+        }
+        return spec, telemetry
+    return spec
 
 # --- STAGE 4: Executive Insights & Decision Synthesizer ---
 
-def generate_executive_insights(user_query: str, columns: List[str], rows: List[Dict[str, Any]], sql: str) -> Dict[str, Any]:
+def generate_executive_insights(user_query: str, columns: List[str], rows: List[Dict[str, Any]], sql: str, return_telemetry: bool = False):
+    start_time = time.perf_counter()
+    prompt = ""
+    raw_response = ""
+
     if not rows:
-        return {
+        insights = {
             "headline": "No records matched your criteria.",
             "takeaways": ["The query executed successfully but returned 0 rows.", "Consider relaxing filters or date ranges."],
             "recommendation": "Review input filters and ensure matching historical data exists."
         }
+        elapsed = round((time.perf_counter() - start_time) * 1000, 2)
+        if return_telemetry:
+            telemetry = {
+                "stage_number": 4,
+                "stage_name": "Executive Decision & Insights Agent",
+                "agent_role": "Synthesizes raw tabular findings into an executive-ready business brief.",
+                "model": "Zero-row Diagnostic Handler",
+                "engine_mode": "Deterministic Rules",
+                "latency_ms": elapsed,
+                "input": {"user_query": user_query, "row_count": 0},
+                "prompt_sent": "Bypassed LLM due to 0 records returned.",
+                "raw_llm_response": json.dumps(insights),
+                "output": insights,
+                "handoff": "Zero-record guidance packaged into response."
+            }
+            return insights, telemetry
+        return insights
 
     # Compute quick stats
     row_count = len(rows)
@@ -401,10 +573,37 @@ Respond in valid JSON format ONLY with these exact keys:
                 model=LLM_MODEL,
                 contents=prompt
             )
-            raw = res.text.strip()
-            raw = re.sub(r"^```(?:json)?\s*", "", raw, flags=re.IGNORECASE)
-            raw = re.sub(r"\s*```$", "", raw)
-            return json.loads(raw)
+            raw = (res.text or "").strip()
+            raw_response = raw
+            cleaned = re.sub(r"^```(?:json)?\s*", "", raw, flags=re.IGNORECASE)
+            cleaned = re.sub(r"\s*```$", "", cleaned)
+            insights = json.loads(cleaned)
+            elapsed = round((time.perf_counter() - start_time) * 1000, 2)
+
+            if return_telemetry:
+                telemetry = {
+                    "stage_number": 4,
+                    "stage_name": "Executive Decision & Insights Agent",
+                    "agent_role": "Synthesizes raw tabular findings into an executive-ready business brief with quantitative takeaways and strategic recommendations.",
+                    "model": LLM_MODEL,
+                    "engine_mode": "Gemini API Active",
+                    "latency_ms": elapsed,
+                    "input": {
+                        "user_query": user_query,
+                        "rows_analyzed": len(rows),
+                        "numeric_aggregations": numeric_summary
+                    },
+                    "prompt_sent": prompt,
+                    "raw_llm_response": raw_response,
+                    "output": {
+                        "headline": insights.get("headline"),
+                        "takeaways_count": len(insights.get("takeaways", [])),
+                        "recommendation": insights.get("recommendation")
+                    },
+                    "handoff": "Executive summary merged with dataset and chart spec into unified response payload."
+                }
+                return insights, telemetry
+            return insights
         except Exception:
             pass
 
@@ -419,7 +618,7 @@ Respond in valid JSON format ONLY with these exact keys:
         total_val = numeric_summary[num_col]["sum"]
         share_pct = round((top_item_val := top_val) / total_val * 100, 1) if total_val else 0
 
-        return {
+        insights = {
             "headline": f"{top_item} leads with {top_val:,} in {num_col.replace('_', ' ')}.",
             "takeaways": [
                 f"**Top Performer**: '{top_item}' represents {share_pct}% of total {num_col.replace('_', ' ')} across all groups.",
@@ -428,56 +627,157 @@ Respond in valid JSON format ONLY with these exact keys:
             ],
             "recommendation": f"Focus resource allocation on the top quartile ('{top_item}') while investigating underperformance in trailing cohorts."
         }
+    else:
+        insights = {
+            "headline": f"Analyzed {row_count} records matching your query criteria.",
+            "takeaways": [
+                f"Successfully queried {len(columns)} attributes across records.",
+                "Data indicates stable distribution across observed segments.",
+                "Historical trends demonstrate operational consistency."
+            ],
+            "recommendation": "Drill down into specific segment dimensions to uncover granular retention opportunities."
+        }
 
-    return {
-        "headline": f"Analyzed {row_count} records matching your query criteria.",
-        "takeaways": [
-            f"Successfully queried {len(columns)} attributes across records.",
-            "Data indicates stable distribution across observed segments.",
-            "Historical trends demonstrate operational consistency."
-        ],
-        "recommendation": "Drill down into specific segment dimensions to uncover granular retention opportunities."
-    }
+    elapsed = round((time.perf_counter() - start_time) * 1000, 2)
+    if return_telemetry:
+        telemetry = {
+            "stage_number": 4,
+            "stage_name": "Executive Decision & Insights Agent",
+            "agent_role": "Synthesizes tabular metrics using deterministic statistical heuristics.",
+            "model": "Statistical Heuristic Synthesizer",
+            "engine_mode": "Offline Heuristic Fallback" if api_key else "Deterministic Heuristic",
+            "latency_ms": elapsed,
+            "input": {
+                "user_query": user_query,
+                "rows_analyzed": len(rows),
+                "numeric_aggregations": numeric_summary
+            },
+            "prompt_sent": f"Statistical aggregation over {len(rows)} records: {numeric_summary}",
+            "raw_llm_response": json.dumps(insights),
+            "output": {
+                "headline": insights.get("headline"),
+                "takeaways_count": len(insights.get("takeaways", [])),
+                "recommendation": insights.get("recommendation")
+            },
+            "handoff": "Executive summary merged with dataset and chart spec into unified response payload."
+        }
+        return insights, telemetry
+    return insights
 
 # --- MASTER AGENT RUNNER ---
 
-def run_reporting_agent(user_query: str) -> Dict[str, Any]:
+def run_reporting_agent(user_query: str, record_history: bool = True) -> Dict[str, Any]:
+    total_start = time.perf_counter()
+
     # 1. Text-to-SQL
-    sql = generate_sql_llm(user_query)
+    sql, stage1_trace = generate_sql_llm(user_query, return_telemetry=True)
 
     # 2. Execution & Healing
-    exec_res = execute_sql_with_healing(sql, user_query)
+    exec_res = execute_sql_with_healing(sql, user_query, return_telemetry=True)
+    stage2_trace = exec_res.get("stage_telemetry", {})
 
     # 3. Viz Spec
-    viz_spec = generate_visualization_spec(exec_res["columns"], exec_res["rows"]) if exec_res["success"] else None
+    if exec_res["success"]:
+        viz_spec, stage3_trace = generate_visualization_spec(exec_res["columns"], exec_res["rows"], return_telemetry=True)
+    else:
+        viz_spec = None
+        stage3_trace = {
+            "stage_number": 3,
+            "stage_name": "Visualization Specialist Agent",
+            "agent_role": "Visualization generation skipped due to query execution failure.",
+            "latency_ms": 0.0,
+            "output": {"chart_type": "none"}
+        }
 
     # 4. Executive Insights
-    insights = generate_executive_insights(
-        user_query, exec_res["columns"], exec_res["rows"], exec_res["sql"]
-    ) if exec_res["success"] else {
-        "headline": "Query Execution Failed",
-        "takeaways": [exec_res["error"] or "Unknown error"],
-        "recommendation": "Check database schema or simplify your question."
+    if exec_res["success"]:
+        insights, stage4_trace = generate_executive_insights(user_query, exec_res["columns"], exec_res["rows"], exec_res["sql"], return_telemetry=True)
+    else:
+        insights = {
+            "headline": "Query Execution Failed",
+            "takeaways": [exec_res["error"] or "Unknown error"],
+            "recommendation": "Check database schema or simplify your question."
+        }
+        stage4_trace = {
+            "stage_number": 4,
+            "stage_name": "Executive Decision & Insights Agent",
+            "agent_role": "Error diagnostic assessment generated.",
+            "latency_ms": 0.0,
+            "output": insights
+        }
+
+    total_time_ms = round((time.perf_counter() - total_start) * 1000, 2)
+
+    trace_payload = {
+        "trace_id": f"trc_{int(time.time() * 1000)}",
+        "timestamp": datetime.datetime.now().strftime("%Y-%m-%d %H:%M:%S"),
+        "user_query": user_query,
+        "model": LLM_MODEL,
+        "total_latency_ms": total_time_ms,
+        "execution_status": "SUCCESS" if exec_res["success"] else "ERROR",
+        "stages": [
+            stage1_trace,
+            stage2_trace,
+            stage3_trace,
+            stage4_trace
+        ]
     }
 
-    # Save to Query History
-    try:
-        conn = get_db_connection()
-        conn.execute("""
-            INSERT INTO query_history (user_query, generated_sql, execution_status, execution_time_ms, row_count, summary_insights, created_at)
-            VALUES (?, ?, ?, ?, ?, ?, datetime('now'))
-        """, (
-            user_query,
-            exec_res["sql"],
-            "SUCCESS" if exec_res["success"] else "ERROR",
-            exec_res["execution_time_ms"],
-            len(exec_res["rows"]),
-            insights["headline"]
-        ))
-        conn.commit()
-        conn.close()
-    except Exception as e:
-        print(f"Failed to record query history: {e}")
+    # Save to Query History (with debounce and duplicate prevention)
+    if record_history:
+        try:
+            conn = get_db_connection()
+            cur = conn.cursor()
+            cur.execute("""
+                SELECT history_id, user_query, created_at 
+                FROM query_history 
+                ORDER BY history_id DESC 
+                LIMIT 1
+            """)
+            last_record = cur.fetchone()
+
+            should_insert = True
+            if last_record and last_record["user_query"].strip().lower() == user_query.strip().lower():
+                try:
+                    last_time = datetime.datetime.strptime(last_record["created_at"], "%Y-%m-%d %H:%M:%S")
+                    now_time = datetime.datetime.now()
+                    diff_sec = abs((now_time - last_time).total_seconds())
+                    if diff_sec <= 10:
+                        should_insert = False
+                        cur.execute("""
+                            UPDATE query_history 
+                            SET generated_sql = ?, execution_status = ?, execution_time_ms = ?, 
+                                row_count = ?, summary_insights = ?, observability_trace = ?
+                            WHERE history_id = ?
+                        """, (
+                            exec_res["sql"],
+                            "SUCCESS" if exec_res["success"] else "ERROR",
+                            exec_res["execution_time_ms"],
+                            len(exec_res["rows"]),
+                            insights["headline"],
+                            json.dumps(trace_payload),
+                            last_record["history_id"]
+                        ))
+                except Exception:
+                    should_insert = True
+
+            if should_insert:
+                conn.execute("""
+                    INSERT INTO query_history (user_query, generated_sql, execution_status, execution_time_ms, row_count, summary_insights, created_at, observability_trace)
+                    VALUES (?, ?, ?, ?, ?, ?, datetime('now'), ?)
+                """, (
+                    user_query,
+                    exec_res["sql"],
+                    "SUCCESS" if exec_res["success"] else "ERROR",
+                    exec_res["execution_time_ms"],
+                    len(exec_res["rows"]),
+                    insights["headline"],
+                    json.dumps(trace_payload)
+                ))
+            conn.commit()
+            conn.close()
+        except Exception as e:
+            print(f"Failed to record query history: {e}")
 
     return {
         "user_query": user_query,
@@ -485,11 +785,13 @@ def run_reporting_agent(user_query: str) -> Dict[str, Any]:
         "success": exec_res["success"],
         "error": exec_res["error"],
         "execution_time_ms": exec_res["execution_time_ms"],
+        "total_latency_ms": total_time_ms,
         "retries": exec_res["retries"],
         "row_count": len(exec_res["rows"]),
         "columns": exec_res["columns"],
         "rows": exec_res["rows"],
         "viz": viz_spec,
-        "insights": insights
+        "insights": insights,
+        "observability_trace": trace_payload
     }
 

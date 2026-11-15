@@ -81,7 +81,8 @@ def init_database():
             execution_time_ms REAL NOT NULL,
             row_count INTEGER DEFAULT 0,
             summary_insights TEXT,
-            created_at TEXT NOT NULL
+            created_at TEXT NOT NULL,
+            observability_trace TEXT
         );
     """)
 

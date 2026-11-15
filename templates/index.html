@@ -213,7 +213,13 @@
                                 <div class="card-title">Audited SQL Query</div>
                                 <div class="card-subtitle">Executed against SQLite in <strong id="execTimeBadge" style="color:var(--accent);">0 ms</strong></div>
                             </div>
-                            <span class="badge-pill" id="retryBadge">0 Retries</span>
+                            <div style="display:flex; gap:8px; align-items:center;">
+                                <button class="btn-table-action" id="btnLiveTrace" onclick="openLiveObservabilityModal()" style="display:none;" title="Inspect AI prompts and multi-agent pipeline handoffs for this query">
+                                    <svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="3"></circle><path d="M2 12s3-7 10-7 10 7 10 7-3 7-10 7-10-7-10-7Z"></path></svg>
+                                    <span>Pipeline Trace</span>
+                                </button>
+                                <span class="badge-pill" id="retryBadge">0 Retries</span>
+                            </div>
                         </div>
                         
                         <div class="code-container">
@@ -420,7 +426,7 @@
                                 <th style="width: 60px;">Rows</th>
                                 <th style="min-width: 180px; max-width: 280px;">Executive Summary</th>
                                 <th style="width: 135px;">Timestamp</th>
-                                <th style="width: 140px; text-align: right;">Actions</th>
+                                <th style="width: 200px; text-align: right;">Actions</th>
                             </tr>
                         </thead>
                         <tbody id="historyTableBody"></tbody>
@@ -633,6 +639,43 @@
             </div>
         </section>
     </main>
+
+    <!-- Multi-Agent Observability & Pipeline Trace Modal -->
+    <div id="observabilityModal" class="modal-overlay" style="display:none;" onclick="handleModalBackdropClick(event)">
+        <div class="modal-card observability-modal" onclick="event.stopPropagation()">
+            <div class="modal-header">
+                <div>
+                    <div class="modal-tag">Multi-Agent Observability &amp; Traceability</div>
+                    <div class="modal-title" id="obsModalTitle">Pipeline Trace</div>
+                    <div class="modal-subtitle" id="obsModalQuery"></div>
+                </div>
+                <div class="modal-header-actions">
+                    <div class="obs-view-toggle">
+                        <button class="obs-toggle-btn active" id="btnObsViewTabs" onclick="setObservabilityViewMode('tabs')">Stage Tabs</button>
+                        <button class="obs-toggle-btn" id="btnObsViewAll" onclick="setObservabilityViewMode('all')">All Stages</button>
+                    </div>
+                    <button class="btn-table-action" onclick="copyTraceJSON()" title="Copy full trace JSON to clipboard">
+                        <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="9" y="9" width="13" height="13" rx="2" ry="2"></rect><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"></path></svg>
+                        <span id="copyTraceText">Copy JSON</span>
+                    </button>
+                    <button class="btn-table-action" onclick="downloadTraceJSON()" title="Download complete trace as JSON">
+                        <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path><polyline points="7 10 12 15 17 10"></polyline><line x1="12" y1="15" x2="12" y2="3"></line></svg>
+                        <span>Download</span>
+                    </button>
+                    <button class="btn-modal-close" onclick="closeObservabilityModal()" title="Close trace inspector (Esc)">&times;</button>
+                </div>
+            </div>
+
+            <!-- Trace Metadata Badges Strip -->
+            <div class="obs-meta-strip" id="obsMetaStrip"></div>
+
+            <!-- Visual 4-Stage Pipeline Flow -->
+            <div class="obs-stepper" id="obsStepper"></div>
+
+            <!-- Detailed Stage Accordions -->
+            <div class="obs-stages-container" id="obsStagesContainer"></div>
+        </div>
+    </div>
 
     <!-- Persistent Global Footer with Attribution -->
     <footer class="app-footer">

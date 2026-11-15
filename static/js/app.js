@@ -247,6 +247,9 @@
             document.getElementById('execTimeBadge').innerText = '0 ms';
             document.getElementById('retryBadge').innerText = '0 Retries';
             lastQueryResultData = null;
+            currentLiveTrace = null;
+            const btnLiveTrace = document.getElementById('btnLiveTrace');
+            if (btnLiveTrace) btnLiveTrace.style.display = 'none';
 
             // 8. Update button states
             updateClearButtonState();
@@ -305,6 +308,12 @@
 
         function renderQueryResult(data) {
             document.getElementById('queryResultArea').style.display = 'block';
+
+            currentLiveTrace = data.observability_trace || null;
+            const btnLiveTrace = document.getElementById('btnLiveTrace');
+            if (btnLiveTrace) {
+                btnLiveTrace.style.display = currentLiveTrace ? 'inline-flex' : 'none';
+            }
 
             // Insights
             document.getElementById('insightHeadline').innerText = data.insights.headline || "Executive Summary";
@@ -843,6 +852,10 @@
                                     <svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polygon points="5 3 19 12 5 21 5 3"></polygon></svg>
                                     <span>Run</span>
                                 </button>
+                                <button class="btn-table-action" onclick="openObservabilityModal(${h.history_id})" title="Inspect multi-agent prompts, execution telemetry, and pipeline handoffs">
+                                    <svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="3"></circle><path d="M2 12s3-7 10-7 10 7 10 7-3 7-10 7-10-7-10-7Z"></path></svg>
+                                    <span>Trace</span>
+                                </button>
                                 <button class="btn-table-action" onclick="downloadSingleRunJSON(${h.history_id})" title="Download this query run as JSON">
                                     <svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path><polyline points="7 10 12 15 17 10"></polyline><line x1="12" y1="15" x2="12" y2="15"></line></svg>
                                     <span>JSON</span>
@@ -1208,5 +1221,428 @@
                 } else {
                     clearQuery();
                 }
+            }
+        });
+
+        // ==========================================================================
+        // MULTI-AGENT OBSERVABILITY & PIPELINE TRACE INSPECTOR
+        // ==========================================================================
+        let currentLiveTrace = null;
+        let activeModalTraceData = null;
+        let activeObservabilityViewMode = 'tabs'; // 'tabs' or 'all'
+        let activeObservabilityStageIndex = 0;   // 0 to 3
+
+        function openLiveObservabilityModal() {
+            if (!currentLiveTrace) {
+                showToast('No active trace telemetry available.', 'warning');
+                return;
+            }
+            renderObservabilityModal(currentLiveTrace);
+        }
+
+        async function openObservabilityModal(historyId) {
+            try {
+                showToast('Loading pipeline observability trace...', 'info');
+                const res = await fetch(`/api/history/${historyId}/trace`);
+                if (!res.ok) throw new Error('Trace not found');
+                const trace = await res.json();
+                renderObservabilityModal(trace);
+            } catch (err) {
+                console.error('Failed to load trace:', err);
+                showToast(`Failed to load trace: ${err.message}`, 'error');
+            }
+        }
+
+        function setObservabilityViewMode(mode) {
+            activeObservabilityViewMode = mode;
+            const btnTabs = document.getElementById('btnObsViewTabs');
+            const btnAll = document.getElementById('btnObsViewAll');
+            if (btnTabs) btnTabs.classList.toggle('active', mode === 'tabs');
+            if (btnAll) btnAll.classList.toggle('active', mode === 'all');
+            
+            updateObservabilityStageVisibility();
+        }
+
+        function selectObservabilityStage(idx) {
+            activeObservabilityStageIndex = idx;
+            if (activeObservabilityViewMode !== 'tabs') {
+                setObservabilityViewMode('tabs');
+            } else {
+                updateObservabilityStageVisibility();
+            }
+        }
+
+        function updateObservabilityStageVisibility() {
+            const stepCards = document.querySelectorAll('.obs-step-card');
+            const stageCards = document.querySelectorAll('.obs-stage-card');
+            const connectors = document.querySelectorAll('.obs-flow-connector');
+
+            stepCards.forEach((sc, i) => {
+                if (activeObservabilityViewMode === 'tabs') {
+                    sc.classList.toggle('active', i === activeObservabilityStageIndex);
+                } else {
+                    sc.classList.add('active');
+                }
+            });
+
+            stageCards.forEach((card, i) => {
+                if (activeObservabilityViewMode === 'tabs') {
+                    card.classList.toggle('hidden', i !== activeObservabilityStageIndex);
+                } else {
+                    card.classList.remove('hidden');
+                }
+            });
+
+            connectors.forEach(conn => {
+                conn.style.display = (activeObservabilityViewMode === 'all') ? 'flex' : 'none';
+            });
+        }
+
+        function copySnippetText(btn) {
+            const section = btn.closest('.obs-section');
+            const codeBox = section ? section.querySelector('.obs-code-box') : null;
+            if (!codeBox) return;
+            const text = codeBox.innerText || codeBox.textContent;
+            navigator.clipboard.writeText(text).then(() => {
+                const orig = btn.innerHTML;
+                btn.innerHTML = `<svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><polyline points="20 6 9 17 4 12"></polyline></svg> Copied!`;
+                btn.classList.add('copied');
+                setTimeout(() => {
+                    btn.innerHTML = orig;
+                    btn.classList.remove('copied');
+                }, 2000);
+            });
+        }
+
+        function renderObservabilityModal(trace) {
+            activeModalTraceData = trace;
+            const modal = document.getElementById('observabilityModal');
+            if (!modal) return;
+
+            document.getElementById('obsModalTitle').textContent = `Pipeline Trace • ${trace.trace_id || 'ID N/A'}`;
+            document.getElementById('obsModalQuery').textContent = `"${trace.user_query || 'Query'}"`;
+
+            // 1. Meta strip
+            const metaStrip = document.getElementById('obsMetaStrip');
+            const stages = trace.stages || [];
+            const isSuccess = trace.execution_status === 'SUCCESS';
+            metaStrip.innerHTML = `
+                <div class="obs-meta-item">
+                    <span class="obs-meta-label">Status</span>
+                    <span class="obs-meta-value" style="color:${isSuccess ? 'var(--emerald)' : 'var(--rose)'};">${trace.execution_status || 'SUCCESS'}</span>
+                </div>
+                <div class="obs-meta-item">
+                    <span class="obs-meta-label">Total Latency</span>
+                    <span class="obs-meta-value" style="color:var(--accent);">${trace.total_latency_ms || 0} ms</span>
+                </div>
+                <div class="obs-meta-item">
+                    <span class="obs-meta-label">Target Model</span>
+                    <span class="obs-meta-value">${trace.model || 'gemini-3.1-flash-lite'}</span>
+                </div>
+                <div class="obs-meta-item">
+                    <span class="obs-meta-label">Stages Executed</span>
+                    <span class="obs-meta-value">${stages.length} / 4</span>
+                </div>
+                <div class="obs-meta-item">
+                    <span class="obs-meta-label">Timestamp</span>
+                    <span class="obs-meta-value" style="color:var(--text-secondary);">${trace.timestamp || 'N/A'}</span>
+                </div>
+            `;
+
+            // 2. Interactive visual stepper tabs
+            const stepper = document.getElementById('obsStepper');
+            stepper.innerHTML = '';
+            stages.forEach((st, idx) => {
+                const stepCard = document.createElement('div');
+                stepCard.className = `obs-step-card ${idx === activeObservabilityStageIndex ? 'active' : ''}`;
+                stepCard.setAttribute('onclick', `selectObservabilityStage(${idx})`);
+                stepCard.setAttribute('title', `Click to inspect Stage ${idx+1}: ${st.stage_name}`);
+                stepCard.innerHTML = `
+                    <div class="obs-step-num">${st.stage_number || (idx + 1)}</div>
+                    <div class="obs-step-info">
+                        <div class="obs-step-name">${escapeHtml(st.stage_name || `Stage ${idx+1}`)}</div>
+                        <div class="obs-step-lat">${st.latency_ms || 0} ms</div>
+                    </div>
+                `;
+                stepper.appendChild(stepCard);
+            });
+
+            // 3. Stage details cards
+            const container = document.getElementById('obsStagesContainer');
+            container.innerHTML = '';
+
+            stages.forEach((st, idx) => {
+                // Flow connector between stages when in "All Stages" mode
+                if (idx > 0) {
+                    const connector = document.createElement('div');
+                    connector.className = 'obs-flow-connector';
+                    connector.style.display = (activeObservabilityViewMode === 'all') ? 'flex' : 'none';
+                    connector.innerHTML = `
+                        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><line x1="12" y1="5" x2="12" y2="19"></line><polyline points="19 12 12 19 5 12"></polyline></svg>
+                        <span>Stage ${idx} Handoff ➔ Stage ${idx+1} Input</span>
+                    `;
+                    container.appendChild(connector);
+                }
+
+                const card = document.createElement('div');
+                card.className = `obs-stage-card ${activeObservabilityViewMode === 'tabs' && idx !== activeObservabilityStageIndex ? 'hidden' : ''}`;
+                card.setAttribute('data-stage-index', idx);
+
+                // Section: Prompt Sent to AI
+                let promptHtml = '';
+                if (st.prompt_sent) {
+                    promptHtml = `
+                        <div class="obs-section">
+                            <div class="obs-section-header">
+                                <div class="obs-field-label">
+                                    <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"></path></svg>
+                                    Prompt Sent to AI / Engine
+                                </div>
+                                <button class="btn-code-copy-sm" onclick="copySnippetText(this)" title="Copy prompt sent to AI">
+                                    <svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="9" y="9" width="13" height="13" rx="2" ry="2"></rect><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"></path></svg>
+                                    <span>Copy Prompt</span>
+                                </button>
+                            </div>
+                            <pre class="obs-code-box">${escapeHtml(st.prompt_sent)}</pre>
+                        </div>
+                    `;
+                }
+
+                // Section: Raw AI Response / Output Payload
+                let responseHtml = '';
+                if (st.raw_llm_response) {
+                    const rawText = (typeof st.raw_llm_response === 'object') ? JSON.stringify(st.raw_llm_response, null, 2) : String(st.raw_llm_response);
+                    responseHtml = `
+                        <div class="obs-section">
+                            <div class="obs-section-header">
+                                <div class="obs-field-label">
+                                    <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2"></polygon></svg>
+                                    Raw AI Output / Direct LLM Response
+                                </div>
+                                <button class="btn-code-copy-sm" onclick="copySnippetText(this)" title="Copy raw response">
+                                    <svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="9" y="9" width="13" height="13" rx="2" ry="2"></rect><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"></path></svg>
+                                    <span>Copy Response</span>
+                                </button>
+                            </div>
+                            <pre class="obs-code-box">${escapeHtml(rawText)}</pre>
+                        </div>
+                    `;
+                }
+
+                // Section: Structured Output Artifact per Stage
+                let outputArtifactHtml = '';
+                if (st.stage_number === 1 && st.output && st.output.generated_sql) {
+                    outputArtifactHtml = `
+                        <div class="obs-section">
+                            <div class="obs-section-header">
+                                <div class="obs-field-label">
+                                    <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"></path><polyline points="14 2 14 8 20 8"></polyline><line x1="16" y1="13" x2="8" y2="13"></line><line x1="16" y1="17" x2="8" y2="17"></line><polyline points="10 9 9 9 8 9"></polyline></svg>
+                                    Audited SQLite Query
+                                </div>
+                                <button class="btn-code-copy-sm" onclick="copySnippetText(this)" title="Copy SQL code">
+                                    <svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="9" y="9" width="13" height="13" rx="2" ry="2"></rect><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"></path></svg>
+                                    <span>Copy SQL</span>
+                                </button>
+                            </div>
+                            <pre class="obs-code-box">${formatAndHighlightSql(st.output.generated_sql)}</pre>
+                        </div>
+                    `;
+                } else if (st.stage_number === 2 && st.output) {
+                    const rowCount = st.output.row_count || 0;
+                    const colCount = (st.output.columns || []).length;
+                    const execStatus = st.output.execution_status || 'SUCCESS';
+                    const isExecOk = execStatus === 'SUCCESS';
+                    outputArtifactHtml = `
+                        <div class="obs-section">
+                            <div class="obs-section-header">
+                                <div class="obs-field-label">
+                                    <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="10"></circle><polyline points="12 6 12 12 14 14"></polyline></svg>
+                                    Execution Metrics &amp; Safety Verification
+                                </div>
+                            </div>
+                            <div class="obs-metrics-grid">
+                                <div class="obs-metric-card">
+                                    <span class="obs-metric-lbl">Status</span>
+                                    <span class="obs-metric-val" style="color:${isExecOk ? 'var(--emerald)' : 'var(--rose)'};">${execStatus}</span>
+                                </div>
+                                <div class="obs-metric-card">
+                                    <span class="obs-metric-lbl">Execution Time</span>
+                                    <span class="obs-metric-val">${st.latency_ms || 0} ms</span>
+                                </div>
+                                <div class="obs-metric-card">
+                                    <span class="obs-metric-lbl">Rows Extracted</span>
+                                    <span class="obs-metric-val">${rowCount} rows</span>
+                                </div>
+                                <div class="obs-metric-card">
+                                    <span class="obs-metric-lbl">Columns Extracted</span>
+                                    <span class="obs-metric-val">${colCount} columns</span>
+                                </div>
+                            </div>
+                            <div class="obs-sub-banner" style="margin-top:4px;">
+                                <strong>Safety Policies Enforced:</strong> <code>validate_readonly_sql</code> regex barrier &bull; <code>PRAGMA query_only = ON;</code> engine lock &bull; ${st.healing_triggered ? '<span style="color:var(--amber);">Self-Healing Invoked</span>' : '<span style="color:var(--emerald);">Passed on 1st Attempt (0 Retries)</span>'}
+                            </div>
+                        </div>
+                    `;
+                } else if (st.stage_number === 3 && st.output) {
+                    const chartType = st.output.chart_type || 'none';
+                    const chartTitle = st.output.chart_title || 'Visualization';
+                    const datasets = (st.output.datasets || []).join(', ') || 'N/A';
+                    outputArtifactHtml = `
+                        <div class="obs-section">
+                            <div class="obs-section-header">
+                                <div class="obs-field-label">
+                                    <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="18" y1="20" x2="18" y2="10"></line><line x1="12" y1="20" x2="12" y2="4"></line><line x1="6" y1="20" x2="6" y2="14"></line></svg>
+                                    Visualization Specification
+                                </div>
+                            </div>
+                            <div class="obs-metrics-grid">
+                                <div class="obs-metric-card">
+                                    <span class="obs-metric-lbl">Chart Representation</span>
+                                    <span class="obs-metric-val" style="color:var(--accent); text-transform:uppercase;">${chartType}</span>
+                                </div>
+                                <div class="obs-metric-card">
+                                    <span class="obs-metric-lbl">Chart Title</span>
+                                    <span class="obs-metric-val">${escapeHtml(chartTitle)}</span>
+                                </div>
+                                <div class="obs-metric-card">
+                                    <span class="obs-metric-lbl">Rendered Metrics</span>
+                                    <span class="obs-metric-val">${escapeHtml(datasets)}</span>
+                                </div>
+                            </div>
+                            ${st.decision_logic ? `<div class="obs-sub-banner" style="margin-top:4px;"><strong>Decision Heuristic:</strong> ${escapeHtml(st.decision_logic)}</div>` : ''}
+                        </div>
+                    `;
+                } else if (st.stage_number === 4 && st.output) {
+                    const headline = st.output.headline || 'Summary';
+                    const rec = st.output.recommendation || 'N/A';
+                    outputArtifactHtml = `
+                        <div class="obs-section">
+                            <div class="obs-section-header">
+                                <div class="obs-field-label">
+                                    <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"></path><polyline points="14 2 14 8 20 8"></polyline><line x1="16" y1="13" x2="8" y2="13"></line><line x1="16" y1="17" x2="8" y2="17"></line><polyline points="10 9 9 9 8 9"></polyline></svg>
+                                    Executive Insights Briefing
+                                </div>
+                            </div>
+                            <div class="obs-insight-preview">
+                                <div class="obs-insight-headline">${escapeHtml(headline)}</div>
+                                <div class="obs-insight-rec">
+                                    <strong>Strategic Recommendation:</strong> ${escapeHtml(rec)}
+                                </div>
+                            </div>
+                        </div>
+                    `;
+                } else if (st.output) {
+                    outputArtifactHtml = `
+                        <div class="obs-section">
+                            <div class="obs-section-header">
+                                <div class="obs-field-label">
+                                    <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"></path><polyline points="14 2 14 8 20 8"></polyline><line x1="16" y1="13" x2="8" y2="13"></line><line x1="16" y1="17" x2="8" y2="17"></line><polyline points="10 9 9 9 8 9"></polyline></svg>
+                                    Stage Output Artifact
+                                </div>
+                                <button class="btn-code-copy-sm" onclick="copySnippetText(this)" title="Copy artifact JSON">
+                                    <svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="9" y="9" width="13" height="13" rx="2" ry="2"></rect><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"></path></svg>
+                                    <span>Copy JSON</span>
+                                </button>
+                            </div>
+                            <pre class="obs-code-box">${escapeHtml(JSON.stringify(st.output, null, 2))}</pre>
+                        </div>
+                    `;
+                }
+
+                // Section: Downstream Handoff (How next agent in line consumes this)
+                let handoffHtml = '';
+                if (st.handoff) {
+                    handoffHtml = `
+                        <div class="obs-handoff-banner">
+                            <span class="obs-handoff-icon">
+                                <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><polyline points="9 18 15 12 9 6"></polyline></svg>
+                                Handoff:
+                            </span>
+                            <span>${escapeHtml(st.handoff)}</span>
+                        </div>
+                    `;
+                }
+
+                card.innerHTML = `
+                    <div class="obs-stage-header">
+                        <div class="obs-stage-title-wrap">
+                            <span class="obs-stage-badge">Stage ${st.stage_number}</span>
+                            <span class="obs-stage-title">${escapeHtml(st.stage_name)}</span>
+                            <span class="obs-stage-model-badge">${escapeHtml(st.model || st.engine_mode || 'Rule Engine')}</span>
+                        </div>
+                        <span style="font-family:var(--font-mono); font-size:12px; color:var(--accent); font-weight:700;">${st.latency_ms || 0} ms</span>
+                    </div>
+                    <div class="obs-stage-body">
+                        <div class="obs-role-desc">
+                            <strong>Agent Role:</strong> ${escapeHtml(st.agent_role || 'Executes autonomous pipeline subtask.')}
+                        </div>
+                        ${promptHtml}
+                        ${responseHtml}
+                        ${outputArtifactHtml}
+                        ${handoffHtml}
+                    </div>
+                `;
+                container.appendChild(card);
+            });
+
+            modal.style.display = 'flex';
+        }
+
+        function closeObservabilityModal() {
+            const modal = document.getElementById('observabilityModal');
+            if (modal) modal.style.display = 'none';
+            activeModalTraceData = null;
+        }
+
+        function handleModalBackdropClick(event) {
+            if (event.target && event.target.id === 'observabilityModal') {
+                closeObservabilityModal();
+            }
+        }
+
+        function copyTraceJSON() {
+            if (!activeModalTraceData) return;
+            const text = JSON.stringify(activeModalTraceData, null, 2);
+            navigator.clipboard.writeText(text).then(() => {
+                const btnText = document.getElementById('copyTraceText');
+                if (btnText) {
+                    btnText.textContent = 'Copied!';
+                    setTimeout(() => { btnText.textContent = 'Copy JSON'; }, 2000);
+                }
+                showToast('Trace JSON copied to clipboard', 'success');
+            });
+        }
+
+        function downloadTraceJSON() {
+            if (!activeModalTraceData) return;
+            const text = JSON.stringify(activeModalTraceData, null, 2);
+            const blob = new Blob([text], { type: 'application/json' });
+            const url = URL.createObjectURL(blob);
+            const a = document.createElement('a');
+            a.href = url;
+            a.download = `reportagent_trace_${activeModalTraceData.trace_id || 'run'}.json`;
+            document.body.appendChild(a);
+            a.click();
+            document.body.removeChild(a);
+            URL.revokeObjectURL(url);
+            showToast('Observability trace downloaded', 'success');
+        }
+
+        window.addEventListener('keydown', (e) => {
+            const modal = document.getElementById('observabilityModal');
+            if (!modal || modal.style.display === 'none') return;
+
+            if (e.key === 'Escape') {
+                closeObservabilityModal();
+            } else if (e.key === '1') {
+                selectObservabilityStage(0);
+            } else if (e.key === '2') {
+                selectObservabilityStage(1);
+            } else if (e.key === '3') {
+                selectObservabilityStage(2);
+            } else if (e.key === '4') {
+                selectObservabilityStage(3);
+            } else if (e.key === '0' || e.key.toLowerCase() === 'a') {
+                setObservabilityViewMode(activeObservabilityViewMode === 'tabs' ? 'all' : 'tabs');
             }
         });

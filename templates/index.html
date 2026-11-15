@@ -1,0 +1,657 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="theme-obsidian">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>ReportAgent — Autonomous BI & Reporting Framework</title>
+    <!-- Favicon & Brand Icons -->
+    <link rel="icon" type="image/svg+xml" href="/favicon.ico">
+    <link rel="apple-touch-icon" href="/favicon.ico">
+    <!-- Meta & Accessibility Standards -->
+    <meta name="description" content="ReportAgent - Autonomous Business Intelligence and Reporting Framework POC. Developed by Krishna Kanth B, along with Gemini AI.">
+    <meta name="author" content="Krishna Kanth B">
+    <meta name="theme-color" content="#090d16">
+    <meta name="robots" content="noindex, nofollow">
+    <meta property="og:title" content="ReportAgent — Autonomous BI & Reporting Framework">
+    <meta property="og:description" content="Transform business questions into audited SQL, interactive visual charts, and executive decisions. Developed by Krishna Kanth B, along with Gemini AI.">
+    <meta property="og:type" content="website">
+    <meta property="og:image" content="/favicon.ico">
+    <!-- Google Fonts: Inter & JetBrains Mono -->
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&family=JetBrains+Mono:wght@400;500;600&display=swap" rel="stylesheet">
+    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+    <link rel="stylesheet" href="/static/css/styles.css">
+</head>
+<body>
+
+    <!-- Toast Notifications Hub -->
+    <div id="toastContainer"></div>
+
+    <header>
+        <div class="header-left">
+            <div class="brand-group">
+                <div class="brand-icon">
+                    <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round">
+                        <line x1="18" y1="20" x2="18" y2="10"></line>
+                        <line x1="12" y1="20" x2="12" y2="4"></line>
+                        <line x1="6" y1="20" x2="6" y2="14"></line>
+                    </svg>
+                </div>
+                <div>
+                    <span class="brand-text">ReportAgent</span>
+                    <span class="badge-pill">Autonomous BI Engine</span>
+                    <span class="brand-attribution-header" title="Developed by Krishna Kanth B, along with Gemini AI">by Krishna Kanth B &amp; Gemini AI</span>
+                </div>
+            </div>
+
+            <!-- Live API & System Status Pill in Header -->
+            <div class="api-status-pill" id="headerApiStatusPill" onclick="switchTab('diagnostics')" title="Click to view API & System Diagnostics">
+                <span class="status-indicator-dot" id="headerStatusDot"></span>
+                <span id="headerStatusText">Checking API...</span>
+            </div>
+        </div>
+        
+        <div class="header-right">
+            <nav class="nav-tabs" role="tablist">
+                <button class="tab-btn active" data-tab="ask" role="tab" onclick="switchTab('ask')">
+                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"></path></svg>
+                    Ask Question
+                </button>
+                <button class="tab-btn" data-tab="datasets" role="tab" onclick="switchTab('datasets')">
+                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor"><ellipse cx="12" cy="5" rx="9" ry="3"></ellipse><path d="M21 12c0 1.66-4 3-9 3s-9-1.34-9-3"></path><path d="M3 5v14c0 1.66 4 3 9 3s9-1.34 9-3V5"></path></svg>
+                    Data Sets
+                </button>
+                <button class="tab-btn" data-tab="schema" role="tab" onclick="switchTab('schema')">
+                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor"><polygon points="12 2 2 7 12 12 22 7 12 2"></polygon><polyline points="2 17 12 22 22 17"></polyline><polyline points="2 12 12 17 22 12"></polyline></svg>
+                    Metadata / Schema
+                </button>
+                <button class="tab-btn" data-tab="dashboard" role="tab" onclick="switchTab('dashboard')">
+                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor"><rect x="3" y="3" width="7" height="9"></rect><rect x="14" y="3" width="7" height="5"></rect><rect x="14" y="12" width="7" height="9"></rect><rect x="3" y="16" width="7" height="5"></rect></svg>
+                    Dashboard
+                </button>
+                <button class="tab-btn" data-tab="history" role="tab" onclick="switchTab('history')">
+                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor"><circle cx="12" cy="12" r="10"></circle><polyline points="12 6 12 12 16 14"></polyline></svg>
+                    History
+                </button>
+                <button class="tab-btn" data-tab="diagnostics" role="tab" onclick="switchTab('diagnostics')">
+                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor"><path d="M22 12h-4l-3 9L9 3l-3 9H2"></path></svg>
+                    System & API Status
+                </button>
+            </nav>
+
+            <!-- Cyclic Theme Switcher (2 Dark, 2 Light) -->
+            <button class="theme-toggle-btn" onclick="cycleTheme()" id="themeToggleBtn" title="Click to cycle themes (2 Dark, 2 Light)">
+                <span class="theme-dot" id="themeDot"></span>
+                <span id="themeLabel">Dark Obsidian</span>
+            </button>
+        </div>
+    </header>
+
+    <main>
+        <!-- TAB 1: ASK QUESTION -->
+        <section id="tab-ask" class="tab-content active">
+            <div class="card">
+                <div class="card-header">
+                    <div>
+                        <div class="card-title">
+                            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="8"></circle><line x1="21" y1="21" x2="16.65" y2="16.65"></line></svg>
+                            Natural Language Query Interface
+                        </div>
+                        <div class="card-subtitle">Ask questions about customers, revenue, churn, product margins, and support performance</div>
+                    </div>
+                    <!-- Prominent Reset / Clear Workspace Button in Header -->
+                    <button class="btn-clear-workspace" id="btnHeaderClear" onclick="clearQuery()" title="Clear question, active results, and chart (Esc)">
+                        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8"></path><path d="M3 3v5h5"></path></svg>
+                        <span>Clear Workspace</span>
+                    </button>
+                </div>
+
+                <div class="search-container">
+                    <div class="search-input-wrapper">
+                        <svg class="search-icon-inside" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="8"></circle><line x1="21" y1="21" x2="16.65" y2="16.65"></line></svg>
+                        <input type="text" id="queryInput" class="input-query" placeholder="Ask a question (e.g. 'Show total revenue by product category' or 'Which segment has highest churn?')" oninput="handleQueryInputChange(this.value)">
+                        <!-- In-Field Instant Clear X Button -->
+                        <button type="button" id="inlineClearBtn" class="btn-inline-clear" onclick="clearInputField()" title="Clear text (Esc)" style="display:none;">
+                            <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><line x1="18" y1="6" x2="6" y2="18"></line><line x1="6" y1="6" x2="18" y2="18"></line></svg>
+                        </button>
+                    </div>
+                    <button class="btn-primary" onclick="submitQuery()">
+                        <span id="submitSpinner" style="display:none;">
+                            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" class="animate-spin"><path d="M21 12a9 9 0 1 1-6.219-8.56"></path></svg>
+                        </span>
+                        <span>Ask Agents</span>
+                    </button>
+                    <button class="btn-clear-workspace" id="btnSearchClear" onclick="clearQuery()" title="Reset input and clear results">
+                        <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="3 6 5 6 21 6"></polyline><path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"></path></svg>
+                        <span>Clear</span>
+                    </button>
+                </div>
+
+                <!-- Fast Prompt Chips -->
+                <div class="chips-container">
+                    <span class="prompt-chip" onclick="setQuery('Show total sales by product category')">
+                        <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor"><line x1="18" y1="20" x2="18" y2="10"></line><line x1="12" y1="20" x2="12" y2="4"></line><line x1="6" y1="20" x2="6" y2="14"></line></svg>
+                        Sales by Category
+                    </span>
+                    <span class="prompt-chip" onclick="setQuery('Which customer segment has the highest churn rate?')">
+                        <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor"><path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"></path><circle cx="9" cy="7" r="4"></circle><path d="M23 21v-2a4 4 0 0 0-3-3.87"></path><path d="M16 3.13a4 4 0 0 1 0 7.75"></path></svg>
+                        Segment Churn Rates
+                    </span>
+                    <span class="prompt-chip" onclick="setQuery('Show support tickets count and average CSAT by priority')">
+                        <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"></path></svg>
+                        Tickets & CSAT by Priority
+                    </span>
+                    <span class="prompt-chip" onclick="setQuery('Top 10 customers by lifetime spend')">
+                        <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor"><polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2"></polygon></svg>
+                        Top 10 VIP Customers
+                    </span>
+                    <span class="prompt-chip" onclick="setQuery('Show active customer count and monthly revenue by region')">
+                        <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor"><circle cx="12" cy="12" r="10"></circle><line x1="2" y1="12" x2="22" y2="12"></line><path d="M12 2a15.3 15.3 0 0 1 4 10 15.3 15.3 0 0 1-4 10 15.3 15.3 0 0 1-4-10 15.3 15.3 0 0 1 4-10z"></path></svg>
+                        Revenue by Region
+                    </span>
+                    <span class="prompt-chip" onclick="setQuery('Show monthly revenue trend for the past year')">
+                        <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor"><polyline points="23 6 13.5 15.5 8.5 10.5 1 18"></polyline><polyline points="17 6 23 6 23 12"></polyline></svg>
+                        Monthly Revenue Trend
+                    </span>
+                </div>
+
+                <!-- 4-Stage Closed-Loop Pipeline Tracker -->
+                <div class="pipeline-tracker" id="pipelineTracker">
+                    <div class="stage-pill" id="step1">
+                        <div class="stage-icon-circle">1</div>
+                        <span>Text-to-SQL Synthesis</span>
+                    </div>
+                    <div class="stage-pill" id="step2">
+                        <div class="stage-icon-circle">2</div>
+                        <span>SQL Runner & Healing</span>
+                    </div>
+                    <div class="stage-pill" id="step3">
+                        <div class="stage-icon-circle">3</div>
+                        <span>Viz Generator</span>
+                    </div>
+                    <div class="stage-pill" id="step4">
+                        <div class="stage-icon-circle">4</div>
+                        <span>Executive Synthesizer</span>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Response Results Area -->
+            <div id="queryResultArea" style="display: none;">
+                <!-- Executive Decision Insights -->
+                <div class="insights-card">
+                    <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:12px;">
+                        <div class="insights-badge" style="margin-bottom:0;">
+                            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2"></polygon></svg>
+                            Executive Decision Insights
+                        </div>
+                        <button class="btn-new-query" onclick="clearQuery()" title="Clear and start a new question">
+                            <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="1 4 1 10 7 10"></polyline><path d="M3.51 15a9 9 0 1 0 2.13-9.36L1 10"></path></svg>
+                            <span>Start New Question</span>
+                        </button>
+                    </div>
+                    <div class="insights-headline" id="insightHeadline">Headline</div>
+                    <ul class="insights-list" id="insightList"></ul>
+                    <div class="recommendation-box" id="insightRec">Recommendation</div>
+                </div>
+
+                <!-- 2-Column Grid: Chart & Data/SQL -->
+                <div class="results-grid">
+                    <div class="card">
+                        <div class="card-header">
+                            <div>
+                                <div class="card-title" id="chartCardTitle">Data Visualization</div>
+                                <div class="card-subtitle">Generated interactive representation</div>
+                            </div>
+                            <span class="badge-pill" id="chartTypeBadge">CHART</span>
+                        </div>
+                        <div class="chart-container">
+                            <canvas id="agentChart"></canvas>
+                        </div>
+                    </div>
+
+                    <div class="card">
+                        <div class="card-header">
+                            <div>
+                                <div class="card-title">Audited SQL Query</div>
+                                <div class="card-subtitle">Executed against SQLite in <strong id="execTimeBadge" style="color:var(--accent);">0 ms</strong></div>
+                            </div>
+                            <span class="badge-pill" id="retryBadge">0 Retries</span>
+                        </div>
+                        
+                        <div class="code-container">
+                            <button class="btn-copy-code" onclick="copySqlCode()">
+                                <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor"><rect x="9" y="9" width="13" height="13" rx="2" ry="2"></rect><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"></path></svg>
+                                <span id="copySqlText">Copy</span>
+                            </button>
+                            <pre class="code-block" id="sqlOutput">-- SQL</pre>
+                        </div>
+
+                        <div class="card-header" style="margin-top: 14px; margin-bottom: 8px;">
+                            <div>
+                                <div class="card-title" style="font-size:14px;">Data Extract (<span id="rowCountPreview">0</span> rows)</div>
+                            </div>
+                            <button class="btn-secondary" onclick="exportPreviewToCSV()">
+                                <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path><polyline points="7 10 12 15 17 10"></polyline><line x1="12" y1="15" x2="12" y2="3"></line></svg>
+                                Export CSV
+                            </button>
+                        </div>
+
+                        <div class="table-responsive">
+                            <table id="previewTable">
+                                <thead><tr id="previewTableHead"></tr></thead>
+                                <tbody id="previewTableBody"></tbody>
+                            </table>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </section>
+
+        <!-- TAB 2: DATA SETS VIEWER -->
+        <section id="tab-datasets" class="tab-content">
+            <div class="card">
+                <div class="card-header">
+                    <div>
+                        <div class="card-title">Data Sets Explorer</div>
+                        <div class="card-subtitle">Click a table button to switch views, inspect column types, and filter records</div>
+                    </div>
+                    <div style="display:flex; gap:10px;">
+                        <input type="text" id="datasetSearchFilter" class="custom-filter" placeholder="Search in table..." onkeyup="filterDatasetRows()">
+                        <button class="btn-secondary" onclick="exportCurrentTableToCSV()">
+                            <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path><polyline points="7 10 12 15 17 10"></polyline><line x1="12" y1="15" x2="12" y2="3"></line></svg>
+                            Export CSV
+                        </button>
+                    </div>
+                </div>
+
+                <!-- Table Navigation Buttons (Replaces Dropdown) -->
+                <div class="table-nav-row" id="tableNavButtonGroup">
+                    <!-- Populated dynamically via JS -->
+                </div>
+
+                <!-- Active Table Metadata Banner -->
+                <div class="table-metadata-banner" id="tableMetadataBanner">
+                    <div class="meta-stat-group">
+                        <div class="meta-stat-item">
+                            <span class="meta-stat-label">Active Table:</span>
+                            <span class="meta-stat-value" id="metaTableActive" style="color:var(--accent); font-size:14px;">customers</span>
+                        </div>
+                        <div class="meta-stat-item">
+                            <span class="meta-stat-label">Total Rows:</span>
+                            <span class="meta-stat-value" id="metaRowsCount">0</span>
+                        </div>
+                        <div class="meta-stat-item">
+                            <span class="meta-stat-label">Columns:</span>
+                            <span class="meta-stat-value" id="metaColsCount">0</span>
+                        </div>
+                        <div class="meta-stat-item">
+                            <span class="meta-stat-label">Primary Key:</span>
+                            <span class="meta-stat-value" id="metaPkName" style="color:var(--amber);">id</span>
+                        </div>
+                    </div>
+                    <div id="filteredCountNotice" style="color: var(--accent); font-size:12px; display:none;"></div>
+                </div>
+
+                <div class="table-responsive">
+                    <table id="datasetTable">
+                        <thead><tr id="datasetTableHead"></tr></thead>
+                        <tbody id="datasetTableBody"></tbody>
+                    </table>
+                </div>
+            </div>
+        </section>
+
+        <!-- TAB 3: METADATA & SCHEMA VIEWER -->
+        <section id="tab-schema" class="tab-content">
+            <div class="card">
+                <div class="card-header">
+                    <div>
+                        <div class="card-title">Database Schema & Relational Lineage</div>
+                        <div class="card-subtitle">Detailed entity definitions, primary keys, and parent & child linked connections</div>
+                    </div>
+                    <button class="btn-secondary" onclick="loadSchema()">
+                        <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor"><polyline points="23 4 23 10 17 10"></polyline><polyline points="1 20 1 14 7 14"></polyline><path d="M3.51 9a9 9 0 0 1 14.85-3.36L23 10M1 14l4.64 4.36A9 9 0 0 0 20.49 15"></path></svg>
+                        Refresh Lineage
+                    </button>
+                </div>
+                <div id="schemaContainer"></div>
+            </div>
+        </section>
+
+        <!-- TAB 4: DASHBOARD VIEWER -->
+        <section id="tab-dashboard" class="tab-content">
+            <div class="kpi-grid" id="kpiRow">
+                <div class="kpi-card">
+                    <div class="kpi-header">
+                        <span class="kpi-label">Total Revenue</span>
+                        <span class="badge-pill" style="color:var(--emerald); background:var(--emerald-bg);">Completed</span>
+                    </div>
+                    <div class="kpi-value" id="kpiRev">$0.00</div>
+                </div>
+                <div class="kpi-card">
+                    <div class="kpi-header">
+                        <span class="kpi-label">Total Customers</span>
+                        <span class="badge-pill">Registered Base</span>
+                    </div>
+                    <div class="kpi-value" id="kpiCust">0</div>
+                </div>
+                <div class="kpi-card">
+                    <div class="kpi-header">
+                        <span class="kpi-label">Active Rate</span>
+                        <span class="badge-pill" style="color:var(--emerald); background:var(--emerald-bg);">Healthy</span>
+                    </div>
+                    <div class="kpi-value" id="kpiActive">0%</div>
+                </div>
+                <div class="kpi-card">
+                    <div class="kpi-header">
+                        <span class="kpi-label">Average CSAT</span>
+                        <span class="badge-pill" style="color:var(--amber); background:var(--amber-bg);">Scale 1-5</span>
+                    </div>
+                    <div class="kpi-value" id="kpiCsat">0.0</div>
+                </div>
+            </div>
+
+            <div class="results-grid">
+                <div class="card">
+                    <div class="card-header">
+                        <div>
+                            <div class="card-title">Revenue by Product Category</div>
+                            <div class="card-subtitle">Aggregate completed order volumes</div>
+                        </div>
+                    </div>
+                    <div class="chart-container"><canvas id="dashChartCategory"></canvas></div>
+                </div>
+                <div class="card">
+                    <div class="card-header">
+                        <div>
+                            <div class="card-title">Customer Distribution by Segment</div>
+                            <div class="card-subtitle">Enterprise vs. Mid-Market vs. SMB breakdown</div>
+                        </div>
+                    </div>
+                    <div class="chart-container"><canvas id="dashChartSegment"></canvas></div>
+                </div>
+            </div>
+        </section>
+
+        <!-- TAB 5: HISTORY VIEWER -->
+        <section id="tab-history" class="tab-content">
+            <div class="card">
+                <div class="card-header" style="flex-wrap: wrap; gap: 12px;">
+                    <div>
+                        <div class="card-title">
+                            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="10"></circle><polyline points="12 6 12 12 16 14"></polyline></svg>
+                            Audit Trail & Query Execution History
+                            <span class="badge-pill" id="historyCountBadge" style="font-size:11px; margin-left:8px;">0 Runs</span>
+                        </div>
+                        <div class="card-subtitle">Full compliance log of executed queries, latencies, and derived insights. Export or import runs across environments.</div>
+                    </div>
+                    <div style="display:flex; gap:8px; flex-wrap:wrap; align-items:center;">
+                        <!-- Hidden file input for import -->
+                        <input type="file" id="historyFileInput" accept=".json,application/json" style="display:none;" onchange="handleHistoryFileImport(event)">
+                        
+                        <button class="btn-primary" onclick="exportHistoryJSON()" title="Download entire history as structured JSON bundle">
+                            <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path><polyline points="7 10 12 15 17 10"></polyline><line x1="12" y1="15" x2="12" y2="3"></line></svg>
+                            <span>Download JSON</span>
+                        </button>
+                        <button class="btn-secondary" onclick="exportHistoryCSV()" title="Download entire history as CSV">
+                            <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path><polyline points="7 10 12 15 17 10"></polyline><line x1="12" y1="15" x2="12" y2="3"></line></svg>
+                            <span>Download CSV</span>
+                        </button>
+                        <button class="btn-secondary" onclick="triggerImportHistory()" title="Import history JSON file exported from this or another instance">
+                            <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path><polyline points="17 8 12 3 7 8"></polyline><line x1="12" y1="3" x2="12" y2="15"></line></svg>
+                            <span>Import JSON</span>
+                        </button>
+                        <button class="btn-secondary" onclick="clearAllHistory()" title="Clear all history entries">
+                            <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor"><polyline points="3 6 5 6 21 6"></polyline><path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"></path></svg>
+                            <span>Clear</span>
+                        </button>
+                        <button class="btn-secondary" onclick="loadHistory()" title="Refresh query history">
+                            <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor"><polyline points="23 4 23 10 17 10"></polyline><polyline points="1 20 1 14 7 14"></polyline><path d="M3.51 9a9 9 0 0 1 14.85-3.36L23 10M1 14l4.64 4.36A9 9 0 0 0 20.49 15"></path></svg>
+                            <span>Refresh</span>
+                        </button>
+                    </div>
+                </div>
+                <div class="table-responsive">
+                    <table>
+                        <thead>
+                            <tr>
+                                <th>#</th>
+                                <th>User Query</th>
+                                <th>Status</th>
+                                <th>Latency</th>
+                                <th>Rows</th>
+                                <th>Executive Summary</th>
+                                <th>Timestamp</th>
+                                <th>Actions</th>
+                            </tr>
+                        </thead>
+                        <tbody id="historyTableBody"></tbody>
+                    </table>
+                </div>
+            </div>
+        </section>
+
+        <!-- TAB 6: SYSTEM & API STATUS (DIAGNOSTICS) -->
+        <section id="tab-diagnostics" class="tab-content">
+            <!-- Header Card with Summary & Action Controls -->
+            <div class="card">
+                <div class="card-header">
+                    <div>
+                        <div class="card-title">
+                            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M22 12h-4l-3 9L9 3l-3 9H2"></path></svg>
+                            System Health & API Verification
+                        </div>
+                        <div class="card-subtitle">Verify Google Gemini LLM API status, test connectivity latency, inspect SQLite integrity, and run end-to-end pipeline audits</div>
+                    </div>
+                    <div style="display:flex; gap:10px; flex-wrap:wrap;">
+                        <button class="btn-primary" onclick="testLlmApi()" id="btnTestLlm">
+                            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2"></polygon></svg>
+                            <span>Ping & Verify API</span>
+                        </button>
+                        <button class="btn-secondary" onclick="testPipelineHealth()" id="btnTestPipeline">
+                            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="9 11 12 14 22 4"></polyline><path d="M21 12v7a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11"></path></svg>
+                            <span>Test 4-Stage Pipeline</span>
+                        </button>
+                        <button class="btn-secondary" onclick="loadDiagnostics()">
+                            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="23 4 23 10 17 10"></polyline><polyline points="1 20 1 14 7 14"></polyline><path d="M3.51 9a9 9 0 0 1 14.85-3.36L23 10M1 14l4.64 4.36A9 9 0 0 0 20.49 15"></path></svg>
+                            <span>Refresh Status</span>
+                        </button>
+                    </div>
+                </div>
+
+                <!-- 3-Column Diagnostic Summary Grid -->
+                <div class="diag-grid">
+                    <!-- Card 1: LLM & Intelligence Service -->
+                    <div class="diag-card">
+                        <div class="diag-card-header">
+                            <div class="diag-card-title">
+                                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="10"></circle><polygon points="10 8 16 12 10 16 10 8"></polygon></svg>
+                                LLM / Gemini API
+                            </div>
+                            <span class="badge-pill" id="diagLlmBadge" style="font-size:11px;">Checking...</span>
+                        </div>
+                        <div class="diag-rows">
+                            <div class="diag-row">
+                                <span class="diag-label">Engine Mode:</span>
+                                <span class="diag-val" id="diagEngineMode">Detecting...</span>
+                            </div>
+                            <div class="diag-row">
+                                <span class="diag-label">Target Model:</span>
+                                <span class="diag-val font-mono" id="diagLlmModel">gemini-2.5-flash</span>
+                            </div>
+                            <div class="diag-row">
+                                <span class="diag-label">API Key Status:</span>
+                                <span class="diag-val font-mono" id="diagLlmKey">Checking...</span>
+                            </div>
+                            <div class="diag-row">
+                                <span class="diag-label">API Connectivity:</span>
+                                <span class="diag-val" id="diagLlmConnectivity">Unchecked</span>
+                            </div>
+                            <div class="diag-row">
+                                <span class="diag-label">Handshake Latency:</span>
+                                <span class="diag-val font-mono" id="diagLlmLatency">--</span>
+                            </div>
+                        </div>
+                        <button class="btn-secondary" style="margin-top:14px; width:100%; justify-content:center;" onclick="testLlmApi()">
+                            <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor"><polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2"></polygon></svg>
+                            <span>Run Instant API Probe</span>
+                        </button>
+                    </div>
+
+                    <!-- Card 2: SQLite Relational Database -->
+                    <div class="diag-card">
+                        <div class="diag-card-header">
+                            <div class="diag-card-title">
+                                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><ellipse cx="12" cy="5" rx="9" ry="3"></ellipse><path d="M21 12c0 1.66-4 3-9 3s-9-1.34-9-3"></path><path d="M3 5v14c0 1.66 4 3 9 3s9-1.34 9-3V5"></path></svg>
+                                SQLite Database
+                            </div>
+                            <span class="badge-pill" id="diagDbBadge" style="color:var(--emerald); background:var(--emerald-bg); font-size:11px;">Active</span>
+                        </div>
+                        <div class="diag-rows">
+                            <div class="diag-row">
+                                <span class="diag-label">Database File:</span>
+                                <span class="diag-val font-mono" id="diagDbFile" style="font-size:11px;">reporting_agent.db</span>
+                            </div>
+                            <div class="diag-row">
+                                <span class="diag-label">File Size:</span>
+                                <span class="diag-val font-mono" id="diagDbSize">-- KB</span>
+                            </div>
+                            <div class="diag-row">
+                                <span class="diag-label">Integrity Status:</span>
+                                <span class="diag-val" id="diagDbIntegrity" style="color:var(--emerald); font-weight:600;">PRAGMA OK</span>
+                            </div>
+                            <div class="diag-row">
+                                <span class="diag-label">Customers / Products:</span>
+                                <span class="diag-val font-mono"><span id="diagCntCust">0</span> / <span id="diagCntProd">0</span></span>
+                            </div>
+                            <div class="diag-row">
+                                <span class="diag-label">Orders / Tickets:</span>
+                                <span class="diag-val font-mono"><span id="diagCntOrd">0</span> / <span id="diagCntTick">0</span></span>
+                            </div>
+                        </div>
+                        <button class="btn-secondary" style="margin-top:14px; width:100%; justify-content:center;" onclick="loadDiagnostics()">
+                            <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor"><circle cx="12" cy="12" r="10"></circle><polyline points="12 6 12 12 14 14"></polyline></svg>
+                            <span>Verify Database State</span>
+                        </button>
+                    </div>
+
+                    <!-- Card 3: ASGI Server & Environment -->
+                    <div class="diag-card">
+                        <div class="diag-card-header">
+                            <div class="diag-card-title">
+                                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="2" y="2" width="20" height="8" rx="2" ry="2"></rect><rect x="2" y="14" width="20" height="8" rx="2" ry="2"></rect><line x1="6" y1="6" x2="6.01" y2="6"></line><line x1="6" y1="18" x2="6.01" y2="18"></line></svg>
+                                Server & Environment
+                            </div>
+                            <span class="badge-pill" id="diagServerBadge" style="color:var(--accent); font-size:11px;">Port 8096</span>
+                        </div>
+                        <div class="diag-rows">
+                            <div class="diag-row">
+                                <span class="diag-label">Host & Port:</span>
+                                <span class="diag-val font-mono" id="diagHostPort">127.0.0.1:8096</span>
+                            </div>
+                            <div class="diag-row">
+                                <span class="diag-label">Python Runtime:</span>
+                                <span class="diag-val font-mono" id="diagPyVersion">--</span>
+                            </div>
+                            <div class="diag-row">
+                                <span class="diag-label">Host OS:</span>
+                                <span class="diag-val" id="diagOsPlatform">--</span>
+                            </div>
+                            <div class="diag-row">
+                                <span class="diag-label">Server State:</span>
+                                <span class="diag-val" style="color:var(--emerald); font-weight:600;">LISTENING</span>
+                            </div>
+                            <div class="diag-row">
+                                <span class="diag-label">Attribution:</span>
+                                <span class="diag-val" style="font-size:11.5px; color:var(--text-primary);">Krishna Kanth B &amp; Gemini AI</span>
+                            </div>
+                            <div class="diag-row">
+                                <span class="diag-label">Last Checked:</span>
+                                <span class="diag-val font-mono" id="diagTimestamp">--</span>
+                            </div>
+                        </div>
+                        <button class="btn-secondary" style="margin-top:14px; width:100%; justify-content:center;" onclick="testPipelineHealth()">
+                            <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor"><polyline points="9 11 12 14 22 4"></polyline><path d="M21 12v7a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11"></path></svg>
+                            <span>Audit 4 Stages</span>
+                        </button>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Live Verification Console & Audit Stream -->
+            <div class="card">
+                <div class="card-header">
+                    <div>
+                        <div class="card-title">
+                            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="4 17 10 11 4 5"></polyline><line x1="12" y1="19" x2="20" y2="19"></line></svg>
+                            Live Verification Console & Activity Stream
+                        </div>
+                        <div class="card-subtitle">Real-time log of diagnostic handshakes, model response evaluations, and pipeline checkpoint timings</div>
+                    </div>
+                    <div style="display:flex; gap:8px;">
+                        <button class="btn-secondary" onclick="copyConsoleLogs()" title="Copy entire console log to clipboard">
+                            <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor"><rect x="9" y="9" width="13" height="13" rx="2" ry="2"></rect><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"></path></svg>
+                            <span id="copyConsoleBtnText">Copy Logs</span>
+                        </button>
+                        <button class="btn-secondary" onclick="clearConsoleLogs()" title="Clear console output">
+                            <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor"><polyline points="3 6 5 6 21 6"></polyline><path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"></path></svg>
+                            <span>Clear</span>
+                        </button>
+                    </div>
+                </div>
+
+                <div class="console-box" id="diagnosticConsole">
+                    <!-- Dynamic log items -->
+                </div>
+            </div>
+
+            <!-- Setup & Configuration Guidance Card -->
+            <div class="card" style="border-left: 3px solid var(--accent);">
+                <div class="card-header">
+                    <div>
+                        <div class="card-title">
+                            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="10"></circle><line x1="12" y1="16" x2="12" y2="12"></line><line x1="12" y1="8" x2="12.01" y2="8"></line></svg>
+                            Configuration & Dual-Engine Architecture
+                        </div>
+                        <div class="card-subtitle">How ReportAgent manages API credentials and maintains zero downtime</div>
+                    </div>
+                </div>
+                <div style="font-size: 13px; color: var(--text-secondary); line-height: 1.6;">
+                    <p style="margin-bottom: 10px;">
+                        ReportAgent is built with a <strong>dual-engine architecture</strong> that guarantees uninterrupted operation in any deployment scenario:
+                    </p>
+                    <ul style="margin-left: 20px; margin-bottom: 14px; display:flex; flex-direction:column; gap:6px;">
+                        <li><strong>Gemini 2.5 Flash Engine:</strong> When a valid <code style="background:var(--bg); padding:2px 6px; border-radius:4px; font-family:var(--font-mono); color:var(--accent);">GEMINI_API_KEY</code> is present in <code style="background:var(--bg); padding:2px 6px; border-radius:4px; font-family:var(--font-mono);">.env</code>, all natural language questions are synthesized into optimized SQLite queries using Google DeepMind's Gemini LLM.</li>
+                        <li><strong>Offline Heuristic Analytics Engine:</strong> If no API key is configured or when running offline, ReportAgent switches seamlessly to its deterministic semantic rules, calculating exact SQL, generating chart specs, and producing quantitative executive insights with <strong>zero external network calls</strong>.</li>
+                        <li><strong>Safe Credentials Protocol:</strong> API keys are never transmitted in full to the client browser, never logged in unmasked plain-text, and never committed to source control.</li>
+                    </ul>
+                    <div style="background: var(--bg); border: 1px solid var(--border); padding: 12px 16px; border-radius: var(--radius-md); font-family: var(--font-mono); font-size: 12px; color: var(--text-primary);">
+                        # Example .env configuration<br>
+                        GEMINI_API_KEY=AIzaSy...your_key_here<br>
+                        LLM_MODEL=gemini-2.5-flash<br>
+                        PORT=8096
+                    </div>
+                </div>
+            </div>
+        </section>
+    </main>
+
+    <!-- Persistent Global Footer with Attribution -->
+    <footer class="app-footer">
+        <div class="footer-container">
+            <div class="footer-left">
+                <span class="footer-logo">ReportAgent</span>
+                <span class="footer-badge">v1.0.0</span>
+                <span>Autonomous Business Intelligence &amp; Reporting Framework</span>
+            </div>
+            <div class="footer-right">
+                <span>Made by &bull; Developed by <strong style="color:var(--text-primary);">Krishna Kanth B</strong>, along with <strong style="color:var(--accent);">Gemini AI</strong>.</span>
+            </div>
+        </div>
+    </footer>
+
+    <script src="/static/js/app.js"></script>
+</body>
+</html>

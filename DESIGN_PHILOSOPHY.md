@@ -36,7 +36,7 @@ Business operators do not want raw SQL queries; they want **verified answers, vi
 * **Safe Credentials Protocol**: API keys are never transmitted in unmasked plain-text to the browser, never logged in terminal output, and never committed to source control.
 
 ### Principle 3: Graceful Degradation & Dual-Engine Resilience
-* While ReportAgent supports Google DeepMind Gemini models (`gemini-2.5-flash`), it does **not** hard-fail when an API key is missing or when the system is offline.
+* While ReportAgent supports Google DeepMind Gemini models (`gemini-3.1-flash-lite`), it does **not** hard-fail when an API key is missing or when the system is offline.
 * A built-in deterministic semantic pattern matcher handles core operational queries out-of-the-box, ensuring zero-configuration evaluation and 100% operational uptime.
 
 ### Principle 4: Full Auditability & Trust

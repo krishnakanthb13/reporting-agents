@@ -117,7 +117,7 @@ Centralized application configuration, path resolution, environment loading, and
 | `TEMPLATES_DIR`, `STATIC_DIR` | `Path` | Absolute paths to HTML templates and static web assets. |
 | `DB_PATH` | `Path` | Path to `reporting_agent.db`. |
 | `HOST`, `PORT` | `str`, `int` | Network host (`127.0.0.1`) and listening port (`8096`). |
-| `GEMINI_API_KEY`, `LLM_MODEL` | `Optional[str]`, `str` | Gemini API credentials and model name (`gemini-2.5-flash`). |
+| `GEMINI_API_KEY`, `LLM_MODEL` | `Optional[str]`, `str` | Gemini API credentials and model name (`gemini-3.1-flash-lite`). |
 | `get_db()` | `() -> sqlite3.Connection` | Provides an SQLite connection with `sqlite3.Row` factory. |
 
 #### `core/security.py`
@@ -171,7 +171,7 @@ The orchestration engine responsible for processing natural language questions i
 | :--- | :--- | :--- |
 | `get_db_connection` | `() -> sqlite3.Connection` | Establishes a connection to the SQLite database with `sqlite3.Row` row factories. |
 | `validate_readonly_sql` | `(sql: str) -> bool` | Enforces strict AST/regex security checks ensuring only read-only `SELECT` or `WITH` queries execute. Blocks `DROP`, `DELETE`, `INSERT`, `UPDATE`, `ALTER`, etc. |
-| `generate_sql_llm` | `(user_query: str, error_context: Optional[str]) -> str` | **Stage 1 (SQL Architect)**: Uses Gemini 2.5 Flash if `GEMINI_API_KEY` is present; otherwise triggers the semantic query template engine. |
+| `generate_sql_llm` | `(user_query: str, error_context: Optional[str]) -> str` | **Stage 1 (SQL Architect)**: Uses Gemini 3.1 Flash Lite if `GEMINI_API_KEY` is present; otherwise triggers the semantic query template engine. |
 | `execute_sql_with_healing` | `(sql_query: str, user_query: str, max_retries: int) -> Dict[str, Any]` | **Stage 2 (SQL Runner & Healer)**: Executes SQL against SQLite, measures execution latency in ms, and catches syntax errors to trigger self-healing retry prompts. |
 | `generate_visualization_spec` | `(columns: List[str], rows: List[Dict]) -> Dict[str, Any]` | **Stage 3 (Visualizer)**: Inspects data shapes, numeric distributions, and dimensional cardinality to generate Chart.js specifications (Bar, Line, Doughnut). |
 | `generate_executive_insights` | `(user_query, columns, rows, sql) -> Dict[str, Any]` | **Stage 4 (Executive Insights)**: Derives a quantifiable headline, key findings, and an operational strategic recommendation. |
@@ -213,8 +213,8 @@ The frontend is cleanly decoupled from Python backend logic into dedicated web a
 * **CSV Export**: Direct client-side CSV download of visible dataset records.
 
 ### 3. Metadata & Schema Lineage Viewer (`#tab-schema`)
-* **Schema Cards**: Renders column grids with key indicators and nullability rules.
-* **Bidirectional Lineage**: Cross-references outgoing foreign keys (`child -> parent`) and incoming references (`parent -> children`), visually represented as color-coded relation chips (`.relation-chip.child-to-parent` and `.relation-chip.parent-to-children`).
+* **Structured Schema Tables**: Renders all entity column definitions in a normalized relational table format (`#`, `Column Name`, `Data Type`, `Key / Constraint`, `Nullability`, `Default Value`, `Relational Lineage`), aligning with standard database administration and schema exploration standards.
+* **Bidirectional Lineage**: Cross-references outgoing foreign keys (`child -> parent`) and incoming references (`parent -> children`), visually represented as color-coded relation chips (`.relation-chip.child-to-parent` and `.relation-chip.parent-to-children`) both in the relational connectivity panel and inline within each column row.
 
 ### 4. Executive Dashboard (`#tab-dashboard`)
 * **KPI Metric Cards**: Real-time business numbers (Total Revenue, Total Customers, Active Rate %, Average CSAT).
@@ -234,7 +234,7 @@ The frontend is cleanly decoupled from Python backend logic into dedicated web a
 ### 6. System & API Diagnostics (`#tab-diagnostics`)
 * **Header Status Pill**: Real-time status badge in the header (`🟢 Gemini LLM Active` or `🟡 Mode: Offline Heuristics`).
 * **3-Card Diagnostic Grid**:
-  * **LLM Engine**: Mode, target model (`gemini-2.5-flash`), masked key, handshake status, and ping latency.
+  * **LLM Engine**: Mode, target model (`gemini-3.1-flash-lite`), masked key, handshake status, and ping latency.
   * **SQLite Database**: File size, path, `PRAGMA quick_check` result, and table record counts.
   * **Server Runtime**: Host, port, Python version, host OS, and process state.
 * **Live Verification Console**: Terminal log box with timestamped event logging (`[INFO]`, `[SUCCESS]`, `[WARN]`, `[ERROR]`), scroll-to-bottom, and copy-to-clipboard functionality.
@@ -295,7 +295,7 @@ sequenceDiagram
     User->>UI: Clicks "Ping & Verify API"
     UI->>Server: POST /api/diagnostics/test-llm
     alt GEMINI_API_KEY Configured
-        Server->>Gemini: generate_content(model="gemini-2.5-flash", contents="Respond with 'PONG'")
+        Server->>Gemini: generate_content(model="gemini-3.1-flash-lite", contents="Respond with 'PONG'")
         Gemini-->>Server: "PONG" (HTTP 200)
         Server-->>UI: { success: true, mode: "gemini", latency_ms: 1240.5, response: "PONG" }
     else GEMINI_API_KEY Not Configured

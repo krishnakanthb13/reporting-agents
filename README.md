@@ -23,7 +23,7 @@
 * **🖥️ 6 Integrated Viewers**:
   * **Ask Question**: Conversational query bar with instant in-field clear (`✕`), header `Clear Workspace`, card `Start New Question`, keyboard shortcuts (`Esc`, `Enter`), request abort capability, prompt chips, and 4-stage pipeline indicators.
   * **Data Sets Viewer**: Clickable table button pills with live row counts, rich column headers with PK/FK tags and data types, active table metadata banner, live client-side filtering, and CSV export.
-  * **Metadata / Schema Viewer**: Introspects tables, column datatypes, primary keys, and bidirectional parent/child relational lineage chips.
+  * **Metadata / Schema Viewer**: Structured relational schema tables displaying column data types, primary keys, foreign key constraints, nullability, defaults, and bidirectional parent/child relational lineage chips.
   * **Dashboard Viewer**: Executive summary cards (Revenue, Customer Retention, CSAT) and category distributions.
   * **History Viewer**: Chronological audit trail logging past queries, latencies, and output summaries, with **Download JSON bundle**, **Download CSV**, **Cross-instance Import JSON**, **Clear History**, and per-row JSON export.
   * **System & API Status (Diagnostics)**: Real-time verification panel to probe Google Gemini LLM API connectivity, measure handshake latency, check SQLite database integrity, run 4-stage pipeline audits, and review live activity stream logs.
@@ -163,7 +163,7 @@ Configuration settings are loaded from `.env`:
 | `PORT` | `8096` | Server listening port |
 | `DB_PATH` | `data/reporting_agent.db` | Path to SQLite database file |
 | `GEMINI_API_KEY` | *(empty)* | Optional: Enables dynamic LLM Text-to-SQL & Insights |
-| `LLM_MODEL` | `gemini-2.5-flash` | Gemini model identifier |
+| `LLM_MODEL` | `gemini-3.1-flash-lite` | Gemini model identifier |
 | `APP_ENV` | `development` | Application runtime environment |
 
 > **Dual-Engine Architecture**: If `GEMINI_API_KEY` is not provided, ReportAgent operates seamlessly offline using built-in semantic query matching and analytical heuristic engines.

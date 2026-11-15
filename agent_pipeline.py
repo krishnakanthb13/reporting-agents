@@ -14,12 +14,28 @@ import sqlite3
 import json
 from pathlib import Path
 from typing import Dict, Any, List, Optional
+import sqlparse
 from dotenv import load_dotenv
 
 load_dotenv()
 
 DB_PATH = Path(os.environ.get("DB_PATH", Path(__file__).parent / "data" / "reporting_agent.db"))
 LLM_MODEL = os.environ.get("LLM_MODEL", "gemini-3.1-flash-lite")
+
+def format_sql_query(sql: str) -> str:
+    """Formats SQL query with proper indentation, newlines, and capitalized keywords using sqlparse."""
+    if not sql or not isinstance(sql, str):
+        return ""
+    try:
+        formatted = sqlparse.format(
+            sql.strip(),
+            reindent=True,
+            keyword_case="upper",
+            indent_width=2
+        ).strip()
+        return formatted if formatted else sql.strip()
+    except Exception:
+        return sql.strip()
 
 # Schema Metadata for Agents
 SCHEMA_CONTEXT = """
@@ -133,7 +149,7 @@ User Question: {user_query}
             # Clean possible markdown formatting
             raw_sql = re.sub(r"^```(?:sql)?\s*", "", raw_sql, flags=re.IGNORECASE)
             raw_sql = re.sub(r"\s*```$", "", raw_sql)
-            return raw_sql.strip()
+            return format_sql_query(raw_sql)
         except Exception as e:
             print(f"[Agent 1] LLM call failed ({e}), falling back to heuristic engine.")
 
@@ -244,10 +260,11 @@ def execute_sql_with_healing(sql_query: str, user_query: str, max_retries: int =
             elapsed = round((time.perf_counter() - start_time) * 1000, 2)
             rows = [dict(zip(columns, row)) for row in results]
 
+            formatted_sql = format_sql_query(current_sql)
             return {
                 "success": True,
                 "error": None,
-                "sql": current_sql,
+                "sql": formatted_sql,
                 "rows": rows,
                 "columns": columns,
                 "execution_time_ms": elapsed,
@@ -264,7 +281,7 @@ def execute_sql_with_healing(sql_query: str, user_query: str, max_retries: int =
                 return {
                     "success": False,
                     "error": error_msg,
-                    "sql": current_sql,
+                    "sql": format_sql_query(current_sql),
                     "rows": [],
                     "columns": [],
                     "execution_time_ms": elapsed,

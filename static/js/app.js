@@ -108,6 +108,58 @@
         }
 
         let currentAbortController = null;
+        let lastFormattedSql = '';
+
+        function formatAndHighlightSql(sql) {
+            if (!sql || sql.trim() === '' || sql === '-- SQL') {
+                lastFormattedSql = '-- SQL';
+                return '<span style="color:var(--text-muted);">-- SQL</span>';
+            }
+            let formatted = sql.trim();
+            // If single-line, perform multi-line clause formatting
+            if (!formatted.includes('\n')) {
+                const clauses = [
+                    'SELECT', 'FROM', 'LEFT JOIN', 'RIGHT JOIN', 'INNER JOIN', 
+                    'CROSS JOIN', 'JOIN', 'WHERE', 'GROUP BY', 'HAVING', 
+                    'ORDER BY', 'LIMIT', 'OFFSET', 'UNION', 'WITH'
+                ];
+                clauses.forEach(cl => {
+                    const re = new RegExp(`\\b(${cl})\\b`, 'gi');
+                    formatted = formatted.replace(re, '\n$1');
+                });
+                const lines = formatted.split('\n').filter(l => l.trim().length > 0);
+                formatted = lines.map((l, i) => {
+                    const tr = l.trim();
+                    const isClause = /^(SELECT|FROM|LEFT JOIN|RIGHT JOIN|INNER JOIN|CROSS JOIN|JOIN|WHERE|GROUP BY|HAVING|ORDER BY|LIMIT|OFFSET|UNION|WITH)\b/i.test(tr);
+                    return (i === 0 || isClause) ? tr : '  ' + tr;
+                }).join('\n');
+            }
+
+            lastFormattedSql = formatted;
+
+            // HTML escape before applying syntax highlighting spans
+            let safe = escapeHtml(formatted);
+
+            // Comments
+            safe = safe.replace(/(--.*$)/gm, '<span class="sql-cmt">$1</span>');
+            // Strings
+            safe = safe.replace(/('([^'\\]|\\.)*')/g, '<span class="sql-str">$1</span>');
+            // Functions
+            safe = safe.replace(/\b(COUNT|SUM|AVG|MIN|MAX|ROUND|STRFTIME|DATETIME|DATE|COALESCE|DISTINCT|IFNULL)\b(?=\s*\()/gi, '<span class="sql-fn">$1</span>');
+            // Keywords
+            const kws = [
+                'SELECT', 'FROM', 'LEFT JOIN', 'RIGHT JOIN', 'INNER JOIN', 'CROSS JOIN',
+                'JOIN', 'ON', 'WHERE', 'GROUP BY', 'HAVING', 'ORDER BY', 'LIMIT', 'OFFSET',
+                'UNION', 'WITH', 'AS', 'AND', 'OR', 'NOT', 'IN', 'LIKE', 'IS', 'NULL',
+                'DESC', 'ASC', 'BETWEEN', 'CASE', 'WHEN', 'THEN', 'ELSE', 'END', 'ALL'
+            ];
+            kws.forEach(kw => {
+                const re = new RegExp(`\\b(${kw})\\b`, 'gi');
+                safe = safe.replace(re, '<span class="sql-kw">$1</span>');
+            });
+
+            return safe;
+        }
 
         // Dynamic visual state for clear buttons
         function updateClearButtonState() {
@@ -187,7 +239,8 @@
             }
 
             // 7. Clear previews, metrics, and SQL code
-            document.getElementById('sqlOutput').innerText = '-- SQL';
+            lastFormattedSql = '';
+            document.getElementById('sqlOutput').innerHTML = '<span style="color:var(--text-muted);">-- SQL</span>';
             document.getElementById('previewTableHead').innerHTML = '';
             document.getElementById('previewTableBody').innerHTML = '';
             document.getElementById('rowCountPreview').innerText = '0';
@@ -265,7 +318,7 @@
             document.getElementById('insightRec').innerHTML = '<strong>Action Recommendation:</strong> ' + (data.insights.recommendation || 'No specific action required.');
 
             // SQL & Performance
-            document.getElementById('sqlOutput').innerText = data.sql;
+            document.getElementById('sqlOutput').innerHTML = formatAndHighlightSql(data.sql);
             document.getElementById('execTimeBadge').innerText = data.execution_time_ms + ' ms';
             document.getElementById('retryBadge').innerText = (data.retries || 0) + ' Retries';
             document.getElementById('rowCountPreview').innerText = data.row_count;
@@ -350,11 +403,11 @@
         }
 
         function copySqlCode() {
-            const sql = document.getElementById('sqlOutput').innerText;
+            const sql = lastFormattedSql || document.getElementById('sqlOutput').textContent;
             navigator.clipboard.writeText(sql).then(() => {
                 const label = document.getElementById('copySqlText');
                 label.innerText = 'Copied!';
-                showToast('SQL query copied to clipboard', 'success');
+                showToast('Formatted SQL query copied to clipboard', 'success');
                 setTimeout(() => { label.innerText = 'Copy'; }, 2000);
             });
         }
@@ -777,21 +830,21 @@
                     const tr = document.createElement('tr');
                     const isSuccess = h.execution_status === 'SUCCESS';
                     tr.innerHTML = `
-                        <td>${h.history_id}</td>
-                        <td><strong>${escapeHtml(h.user_query)}</strong></td>
+                        <td style="color:var(--text-muted); font-family:var(--font-mono); font-size:12px;">${h.history_id}</td>
+                        <td class="history-query-cell">${escapeHtml(h.user_query)}</td>
                         <td><span class="badge-pill" style="background:${isSuccess ? 'var(--emerald-bg)' : 'var(--rose-bg)'}; color:${isSuccess ? 'var(--emerald)' : 'var(--rose)'}; border-color:${isSuccess ? 'rgba(16,185,129,0.3)' : 'rgba(244,63,94,0.3)'};">${h.execution_status}</span></td>
-                        <td style="font-family:var(--font-mono); font-size:12px;">${h.execution_time_ms} ms</td>
+                        <td style="font-family:var(--font-mono); font-size:12px; white-space:nowrap;">${h.execution_time_ms} ms</td>
                         <td>${h.row_count}</td>
-                        <td style="max-width:280px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; color:var(--text-secondary); font-size:12px;">${escapeHtml(h.summary_insights || '')}</td>
-                        <td style="color:var(--text-muted); font-size:11px;">${h.created_at}</td>
-                        <td>
-                            <div style="display:flex; gap:6px; align-items:center;">
+                        <td class="history-summary-cell">${escapeHtml(h.summary_insights || '—')}</td>
+                        <td style="color:var(--text-muted); font-size:11px; white-space:nowrap;">${h.created_at}</td>
+                        <td class="history-actions-cell">
+                            <div style="display:flex; gap:6px; align-items:center; justify-content:flex-end;">
                                 <button class="btn-table-action" onclick="reRunQuery('${escapeJs(h.user_query)}')" title="Re-run this question in Ask Question">
                                     <svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polygon points="5 3 19 12 5 21 5 3"></polygon></svg>
                                     <span>Run</span>
                                 </button>
                                 <button class="btn-table-action" onclick="downloadSingleRunJSON(${h.history_id})" title="Download this query run as JSON">
-                                    <svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path><polyline points="7 10 12 15 17 10"></polyline><line x1="12" y1="15" x2="12" y2="3"></line></svg>
+                                    <svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path><polyline points="7 10 12 15 17 10"></polyline><line x1="12" y1="15" x2="12" y2="15"></line></svg>
                                     <span>JSON</span>
                                 </button>
                             </div>

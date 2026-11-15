@@ -784,6 +784,11 @@
             margin-bottom: 24px;
         }
 
+        .results-grid > .card {
+            min-width: 0;
+            overflow: hidden;
+        }
+
         .chart-container {
             position: relative;
             height: 330px;
@@ -794,19 +799,70 @@
         .code-container {
             position: relative;
             margin-bottom: 16px;
+            min-width: 0;
+            max-width: 100%;
+            width: 100%;
         }
 
         pre.code-block {
             background: var(--code-bg);
             border: 1px solid var(--border);
             padding: 14px 16px;
+            padding-right: 78px; /* Ensures query text never collides with or hides under the copy button */
             border-radius: var(--radius-md);
             font-family: var(--font-mono);
             font-size: 12px;
             color: var(--code-text);
             overflow-x: auto;
-            max-height: 180px;
-            line-height: 1.5;
+            overflow-y: auto;
+            max-height: 220px;
+            line-height: 1.6;
+            white-space: pre; /* Enforce indentation & line breaks; enables horizontal scrolling */
+            word-break: normal;
+            word-wrap: normal;
+            box-sizing: border-box;
+            width: 100%;
+            display: block;
+        }
+
+        pre.code-block::-webkit-scrollbar {
+            height: 7px;
+            width: 7px;
+        }
+
+        pre.code-block::-webkit-scrollbar-track {
+            background: rgba(0, 0, 0, 0.25);
+            border-radius: 4px;
+        }
+
+        pre.code-block::-webkit-scrollbar-thumb {
+            background: var(--scrollbar-thumb);
+            border-radius: 4px;
+            border: 1px solid var(--border);
+        }
+
+        pre.code-block::-webkit-scrollbar-thumb:hover {
+            background: var(--accent);
+        }
+
+        /* SQL Syntax Highlighting Tokens */
+        .sql-kw {
+            color: var(--accent);
+            font-weight: 600;
+        }
+        .sql-fn {
+            color: var(--rose);
+            font-weight: 600;
+        }
+        .sql-str {
+            color: var(--amber);
+        }
+        .sql-num {
+            color: var(--emerald);
+        }
+        .sql-cmt {
+            color: var(--text-muted);
+            font-style: italic;
         }
 
         .btn-copy-code {
@@ -1014,6 +1070,54 @@
         tr:hover td {
             background: var(--surface-hover);
             color: var(--text-primary);
+        }
+
+        /* ==========================================================================
+           QUERY HISTORY TABLE: WRAPPING & COLUMN SPECIFIC STYLES
+           ========================================================================== */
+        .history-table {
+            width: 100%;
+            table-layout: auto;
+        }
+
+        .history-table th {
+            white-space: nowrap;
+        }
+
+        .history-query-cell {
+            white-space: normal !important;
+            word-break: break-word;
+            overflow-wrap: break-word;
+            min-width: 180px;
+            max-width: 320px;
+            line-height: 1.45;
+            color: var(--text-primary);
+            font-weight: 600;
+        }
+
+        .history-summary-cell {
+            white-space: normal !important;
+            word-break: break-word;
+            overflow-wrap: break-word;
+            min-width: 160px;
+            max-width: 280px;
+            line-height: 1.4;
+            color: var(--text-secondary);
+            font-size: 12px;
+        }
+
+        .history-actions-cell {
+            white-space: nowrap !important;
+            width: 140px;
+            min-width: 140px;
+            text-align: right;
+        }
+
+        .history-actions-cell .btn-table-action {
+            display: inline-flex;
+            align-items: center;
+            gap: 4px;
+            white-space: nowrap;
         }
 
         /* ==========================================================================

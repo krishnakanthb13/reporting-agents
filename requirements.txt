@@ -1,0 +1,7 @@
+# Lightweight dependencies for ReportAgent POC
+fastapi>=0.110.0
+uvicorn>=0.28.0
+pydantic>=2.0.0
+python-dotenv>=1.0.0
+# Optional: for advanced LLM queries with Gemini API
+# google-genai>=0.1.0

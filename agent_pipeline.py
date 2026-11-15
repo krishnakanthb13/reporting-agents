@@ -19,7 +19,7 @@ from dotenv import load_dotenv
 load_dotenv()
 
 DB_PATH = Path(os.environ.get("DB_PATH", Path(__file__).parent / "data" / "reporting_agent.db"))
-LLM_MODEL = os.environ.get("LLM_MODEL", "gemini-2.5-flash")
+LLM_MODEL = os.environ.get("LLM_MODEL", "gemini-3.1-flash-lite")
 
 # Schema Metadata for Agents
 SCHEMA_CONTEXT = """

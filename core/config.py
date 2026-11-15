@@ -17,7 +17,7 @@ load_dotenv(BASE_DIR / ".env")
 HOST = os.environ.get("HOST", "127.0.0.1")
 PORT = int(os.environ.get("PORT", "8096"))
 DB_PATH = Path(os.environ.get("DB_PATH", BASE_DIR / "data" / "reporting_agent.db"))
-LLM_MODEL = os.environ.get("LLM_MODEL", "gemini-2.5-flash")
+LLM_MODEL = os.environ.get("LLM_MODEL", "gemini-3.1-flash-lite")
 APP_ENV = os.environ.get("APP_ENV", "development")
 
 # Static assets and template directories

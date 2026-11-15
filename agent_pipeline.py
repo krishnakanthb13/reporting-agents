@@ -72,16 +72,34 @@ def get_db_connection() -> sqlite3.Connection:
     return conn
 
 def validate_readonly_sql(sql: str) -> bool:
-    """Enforce strict read-only query policy."""
-    forbidden = [r"\bINSERT\b", r"\bUPDATE\b", r"\bDELETE\b", r"\bDROP\b", 
-                 r"\bALTER\b", r"\bCREATE\b", r"\bTRUNCATE\b", r"\bREPLACE\b", 
-                 r"\bATTACH\b", r"\bDETACH\b", r"\bPRAGMA\s+writable_schema\b"]
+    """Enforce strict read-only query policy and prevent injection/multi-statement execution."""
+    if not sql or not isinstance(sql, str):
+        return False
+    # Strip SQL comments
     cleaned = re.sub(r"--.*", "", sql)
-    cleaned = re.sub(r"/\*.*?\*/", "", cleaned, flags=re.DOTALL)
+    cleaned = re.sub(r"/\*.*?\*/", "", cleaned, flags=re.DOTALL).strip()
+    
+    # Strip single trailing semicolon
+    if cleaned.endswith(";"):
+        cleaned = cleaned[:-1].strip()
+        
+    # Reject multi-statement query execution
+    if ";" in cleaned:
+        return False
+
+    forbidden = [
+        r"\bINSERT\b", r"\bUPDATE\b", r"\bDELETE\b", r"\bDROP\b", 
+        r"\bALTER\b", r"\bCREATE\b", r"\bTRUNCATE\b", r"\bREPLACE\b", 
+        r"\bATTACH\b", r"\bDETACH\b", r"\bVACUUM\b", r"\bREINDEX\b",
+        r"\bPRAGMA\b", r"\bSAVEPOINT\b", r"\bROLLBACK\b", r"\bCOMMIT\b", 
+        r"\bBEGIN\b", r"\bEXEC\b", r"\bEXECUTE\b", r"\bLOAD_EXTENSION\b"
+    ]
     for pattern in forbidden:
         if re.search(pattern, cleaned, re.IGNORECASE):
             return False
-    return sql.strip().upper().startswith("SELECT") or sql.strip().upper().startswith("WITH")
+
+    upper_cleaned = cleaned.upper()
+    return upper_cleaned.startswith("SELECT") or upper_cleaned.startswith("WITH")
 
 # --- STAGE 1: Text to SQL ---
 
@@ -215,6 +233,8 @@ def execute_sql_with_healing(sql_query: str, user_query: str, max_retries: int =
 
         try:
             conn = get_db_connection()
+            # Enforce SQLite engine-level read-only lock
+            conn.execute("PRAGMA query_only = ON;")
             cursor = conn.cursor()
             cursor.execute(current_sql)
             results = cursor.fetchall()

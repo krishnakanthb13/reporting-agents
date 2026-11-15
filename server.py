@@ -23,7 +23,7 @@ from typing import Optional, List, Dict, Any
 from dotenv import load_dotenv
 from fastapi import FastAPI, HTTPException, Request, Response
 from fastapi.responses import HTMLResponse, JSONResponse
-from pydantic import BaseModel
+from pydantic import BaseModel, Field
 
 # Load environment variables from .env
 load_dotenv()
@@ -36,21 +36,76 @@ import agent_pipeline
 
 app = FastAPI(title="ReportAgent POC", version="1.0.0")
 
+# --- SVG FAVICON DEFINITION ---
+FAVICON_SVG = """<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32" width="32" height="32">
+  <defs>
+    <linearGradient id="bg" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#0f172a"/>
+      <stop offset="100%" stop-color="#1e1b4b"/>
+    </linearGradient>
+    <linearGradient id="bar" x1="0%" y1="100%" x2="0%" y2="0%">
+      <stop offset="0%" stop-color="#3b82f6"/>
+      <stop offset="100%" stop-color="#60a5fa"/>
+    </linearGradient>
+    <linearGradient id="spark" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#10b981"/>
+      <stop offset="100%" stop-color="#34d399"/>
+    </linearGradient>
+  </defs>
+  <rect width="32" height="32" rx="7" fill="url(#bg)" stroke="#334155" stroke-width="1.2"/>
+  <rect x="6" y="17" width="4.5" height="9" rx="1.5" fill="url(#bar)"/>
+  <rect x="13.7" y="11" width="4.5" height="15" rx="1.5" fill="url(#bar)"/>
+  <rect x="21.5" y="6" width="4.5" height="20" rx="1.5" fill="url(#spark)"/>
+  <path d="M7 16 L14 10 L22 5" fill="none" stroke="#38bdf8" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/>
+  <circle cx="22" cy="5" r="2.2" fill="#38bdf8"/>
+</svg>"""
+
+# --- HTTP SECURITY HEADERS MIDDLEWARE ---
+@app.middleware("http")
+async def security_headers_middleware(request: Request, call_next):
+    """Enforces strict browser security headers against sniffing, clickjacking, and XSS."""
+    response = await call_next(request)
+    response.headers["X-Content-Type-Options"] = "nosniff"
+    response.headers["X-Frame-Options"] = "DENY"
+    response.headers["X-XSS-Protection"] = "1; mode=block"
+    response.headers["Referrer-Policy"] = "strict-origin-when-cross-origin"
+    response.headers["Content-Security-Policy"] = (
+        "default-src 'self'; "
+        "script-src 'self' 'unsafe-inline' https://cdn.jsdelivr.net; "
+        "style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; "
+        "font-src 'self' https://fonts.gstatic.com data:; "
+        "img-src 'self' data: https:; "
+        "connect-src 'self';"
+    )
+    return response
+
+@app.get("/favicon.ico", include_in_schema=False)
+def favicon():
+    """Serves the ReportAgent SVG favicon with cache headers."""
+    return Response(
+        content=FAVICON_SVG,
+        media_type="image/svg+xml",
+        headers={"Cache-Control": "public, max-age=86400"}
+    )
+
 def get_db():
     conn = sqlite3.connect(DB_PATH)
     conn.row_factory = sqlite3.Row
     return conn
 
 class QueryRequest(BaseModel):
-    query: str
+    query: str = Field(..., min_length=1, max_length=2000, description="Natural language business question")
 
 # --- API ENDPOINTS ---
 
 @app.post("/api/ask")
 def api_ask(req: QueryRequest):
-    if not req.query.strip():
+    cleaned_query = req.query.strip()
+    if not cleaned_query:
         raise HTTPException(status_code=400, detail="Query cannot be empty")
-    result = agent_pipeline.run_reporting_agent(req.query.strip())
+    if len(cleaned_query) > 2000:
+        raise HTTPException(status_code=400, detail="Query exceeds maximum allowed length of 2000 characters")
+    result = agent_pipeline.run_reporting_agent(cleaned_query)
     return JSONResponse(content=result)
 
 @app.get("/api/datasets")
@@ -58,6 +113,10 @@ def api_datasets(table: str = "customers", limit: int = 50, offset: int = 0):
     valid_tables = ["customers", "products", "orders", "support_tickets"]
     if table not in valid_tables:
         raise HTTPException(status_code=400, detail=f"Invalid table name. Allowed: {valid_tables}")
+    if limit < 1 or limit > 500:
+        raise HTTPException(status_code=400, detail="Limit must be between 1 and 500 records.")
+    if offset < 0:
+        raise HTTPException(status_code=400, detail="Offset cannot be negative.")
 
     conn = get_db()
     cursor = conn.cursor()
@@ -270,6 +329,10 @@ async def api_history_import(request: Request):
 
     if not records:
         raise HTTPException(status_code=400, detail="No query runs found in uploaded file.")
+
+    MAX_IMPORT_RECORDS = 500
+    if len(records) > MAX_IMPORT_RECORDS:
+        raise HTTPException(status_code=400, detail=f"Import exceeds maximum batch limit of {MAX_IMPORT_RECORDS} records.")
 
     conn = get_db()
     cursor = conn.cursor()
@@ -525,6 +588,18 @@ def index():
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>ReportAgent — Autonomous BI & Reporting Framework</title>
+    <!-- Favicon & Brand Icons -->
+    <link rel="icon" type="image/svg+xml" href="/favicon.ico">
+    <link rel="apple-touch-icon" href="/favicon.ico">
+    <!-- Meta & Accessibility Standards -->
+    <meta name="description" content="ReportAgent - Autonomous Business Intelligence and Reporting Framework POC. Developed by Krishna Kanth B, along with Gemini AI.">
+    <meta name="author" content="Krishna Kanth B">
+    <meta name="theme-color" content="#090d16">
+    <meta name="robots" content="noindex, nofollow">
+    <meta property="og:title" content="ReportAgent — Autonomous BI & Reporting Framework">
+    <meta property="og:description" content="Transform business questions into audited SQL, interactive visual charts, and executive decisions. Developed by Krishna Kanth B, along with Gemini AI.">
+    <meta property="og:type" content="website">
+    <meta property="og:image" content="/favicon.ico">
     <!-- Google Fonts: Inter & JetBrains Mono -->
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -1870,6 +1945,65 @@ def index():
             flex: 1;
             word-break: break-word;
         }
+
+        /* Attribution & Footer */
+        .brand-attribution-header {
+            font-size: 11px;
+            color: var(--text-muted);
+            margin-left: 8px;
+            font-weight: 500;
+        }
+
+        @media (max-width: 900px) {
+            .brand-attribution-header { display: none; }
+        }
+
+        .app-footer {
+            background: var(--surface);
+            border-top: 1px solid var(--border);
+            padding: 16px 28px;
+            margin-top: auto;
+            font-size: 12.5px;
+            color: var(--text-muted);
+            transition: background 0.3s ease, border-color 0.3s ease;
+        }
+
+        .footer-container {
+            max-width: 1440px;
+            margin: 0 auto;
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            flex-wrap: wrap;
+            gap: 12px;
+        }
+
+        .footer-left {
+            display: flex;
+            align-items: center;
+            gap: 10px;
+        }
+
+        .footer-logo {
+            font-weight: 700;
+            color: var(--text-primary);
+        }
+
+        .footer-badge {
+            background: var(--surface-card);
+            border: 1px solid var(--border-strong);
+            padding: 2px 7px;
+            border-radius: 4px;
+            font-size: 11px;
+            font-family: var(--font-mono);
+            color: var(--accent);
+        }
+
+        .footer-right {
+            display: flex;
+            align-items: center;
+            gap: 6px;
+        }
     </style>
 </head>
 <body>
@@ -1890,6 +2024,7 @@ def index():
                 <div>
                     <span class="brand-text">ReportAgent</span>
                     <span class="badge-pill">Autonomous BI Engine</span>
+                    <span class="brand-attribution-header" title="Developed by Krishna Kanth B, along with Gemini AI">by Krishna Kanth B &amp; Gemini AI</span>
                 </div>
             </div>
 
@@ -2412,6 +2547,10 @@ def index():
                                 <span class="diag-val" style="color:var(--emerald); font-weight:600;">LISTENING</span>
                             </div>
                             <div class="diag-row">
+                                <span class="diag-label">Attribution:</span>
+                                <span class="diag-val" style="font-size:11.5px; color:var(--text-primary);">Krishna Kanth B &amp; Gemini AI</span>
+                            </div>
+                            <div class="diag-row">
                                 <span class="diag-label">Last Checked:</span>
                                 <span class="diag-val font-mono" id="diagTimestamp">--</span>
                             </div>
@@ -2481,6 +2620,20 @@ def index():
             </div>
         </section>
     </main>
+
+    <!-- Persistent Global Footer with Attribution -->
+    <footer class="app-footer">
+        <div class="footer-container">
+            <div class="footer-left">
+                <span class="footer-logo">ReportAgent</span>
+                <span class="footer-badge">v1.0.0</span>
+                <span>Autonomous Business Intelligence &amp; Reporting Framework</span>
+            </div>
+            <div class="footer-right">
+                <span>Made by &bull; Developed by <strong style="color:var(--text-primary);">Krishna Kanth B</strong>, along with <strong style="color:var(--accent);">Gemini AI</strong>.</span>
+            </div>
+        </div>
+    </footer>
 
     <script>
         // ==========================================================================

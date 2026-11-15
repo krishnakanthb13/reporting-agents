@@ -15,11 +15,13 @@ import sys
 import platform
 import time
 import datetime
+import io
+import csv
 import sqlite3
 from pathlib import Path
-from typing import Optional
+from typing import Optional, List, Dict, Any
 from dotenv import load_dotenv
-from fastapi import FastAPI, HTTPException
+from fastapi import FastAPI, HTTPException, Request, Response
 from fastapi.responses import HTMLResponse, JSONResponse
 from pydantic import BaseModel
 
@@ -171,7 +173,7 @@ def api_schema():
     return schema_data
 
 @app.get("/api/history")
-def api_history():
+def api_history(limit: int = 100):
     conn = get_db()
     cursor = conn.cursor()
     cursor.execute("""
@@ -179,11 +181,144 @@ def api_history():
                execution_time_ms, row_count, summary_insights, created_at 
         FROM query_history 
         ORDER BY history_id DESC 
-        LIMIT 50
-    """)
+        LIMIT ?
+    """, (limit,))
     history = [dict(row) for row in cursor.fetchall()]
     conn.close()
     return history
+
+@app.get("/api/history/export")
+def api_history_export(format: str = "json"):
+    """Export all previous query execution runs as a JSON or CSV file."""
+    conn = get_db()
+    cursor = conn.cursor()
+    cursor.execute("""
+        SELECT history_id, user_query, generated_sql, execution_status, 
+               execution_time_ms, row_count, summary_insights, created_at 
+        FROM query_history 
+        ORDER BY history_id ASC
+    """)
+    rows = [dict(row) for row in cursor.fetchall()]
+    conn.close()
+
+    timestamp_str = datetime.datetime.now().strftime("%Y%m%d_%H%M%S")
+
+    if format.lower() == "csv":
+        output = io.StringIO()
+        fieldnames = ["history_id", "user_query", "generated_sql", "execution_status", "execution_time_ms", "row_count", "summary_insights", "created_at"]
+        writer = csv.DictWriter(output, fieldnames=fieldnames)
+        writer.writeheader()
+        for r in rows:
+            writer.writerow(r)
+        return Response(
+            content=output.getvalue(),
+            media_type="text/csv",
+            headers={"Content-Disposition": f'attachment; filename="reportagent_history_{timestamp_str}.csv"'}
+        )
+
+    payload = {
+        "export_version": "1.0",
+        "app": "ReportAgent",
+        "export_timestamp": datetime.datetime.now().strftime("%Y-%m-%d %H:%M:%S"),
+        "total_records": len(rows),
+        "records": rows
+    }
+    return JSONResponse(
+        content=payload,
+        headers={"Content-Disposition": f'attachment; filename="reportagent_history_{timestamp_str}.json"'}
+    )
+
+@app.get("/api/history/{history_id}")
+def api_history_single(history_id: int):
+    """Retrieve details for a single query execution run."""
+    conn = get_db()
+    cursor = conn.cursor()
+    cursor.execute("""
+        SELECT history_id, user_query, generated_sql, execution_status, 
+               execution_time_ms, row_count, summary_insights, created_at 
+        FROM query_history 
+        WHERE history_id = ?
+    """, (history_id,))
+    row = cursor.fetchone()
+    conn.close()
+    if not row:
+        raise HTTPException(status_code=404, detail="Query history run not found")
+    return dict(row)
+
+@app.post("/api/history/import")
+async def api_history_import(request: Request):
+    """Import query history runs from a JSON bundle or array."""
+    try:
+        body = await request.json()
+    except Exception as e:
+        raise HTTPException(status_code=400, detail=f"Invalid JSON format: {e}")
+
+    records = []
+    if isinstance(body, list):
+        records = body
+    elif isinstance(body, dict):
+        if "records" in body and isinstance(body["records"], list):
+            records = body["records"]
+        elif "items" in body and isinstance(body["items"], list):
+            records = body["items"]
+        elif "user_query" in body:
+            records = [body]
+        else:
+            raise HTTPException(status_code=400, detail="JSON structure must contain a 'records' list or be a list of runs.")
+    else:
+        raise HTTPException(status_code=400, detail="Invalid JSON payload structure.")
+
+    if not records:
+        raise HTTPException(status_code=400, detail="No query runs found in uploaded file.")
+
+    conn = get_db()
+    cursor = conn.cursor()
+    imported_count = 0
+
+    for r in records:
+        if not isinstance(r, dict):
+            continue
+        query = r.get("user_query")
+        if not query or not str(query).strip():
+            continue
+        sql = r.get("generated_sql", "")
+        status = r.get("execution_status", "SUCCESS")
+        try:
+            exec_time = float(r.get("execution_time_ms", 0.0) or 0.0)
+        except (ValueError, TypeError):
+            exec_time = 0.0
+        try:
+            row_count = int(r.get("row_count", 0) or 0)
+        except (ValueError, TypeError):
+            row_count = 0
+        insights = r.get("summary_insights", "")
+        created_at = r.get("created_at") or datetime.datetime.now().strftime("%Y-%m-%d %H:%M:%S")
+
+        cursor.execute("""
+            INSERT INTO query_history (user_query, generated_sql, execution_status, execution_time_ms, row_count, summary_insights, created_at)
+            VALUES (?, ?, ?, ?, ?, ?, ?)
+        """, (str(query).strip(), str(sql), str(status), exec_time, row_count, str(insights), str(created_at)))
+        imported_count += 1
+
+    conn.commit()
+    conn.close()
+
+    return {
+        "success": True,
+        "imported_count": imported_count,
+        "total_submitted": len(records),
+        "message": f"Successfully imported {imported_count} query history runs."
+    }
+
+@app.delete("/api/history")
+def api_history_clear():
+    """Clear all query history runs from the database."""
+    conn = get_db()
+    cursor = conn.cursor()
+    cursor.execute("DELETE FROM query_history")
+    conn.commit()
+    conn.close()
+    return {"success": True, "message": "All query history runs cleared successfully."}
 
 @app.get("/api/dashboard")
 def api_dashboard():
@@ -2091,15 +2226,40 @@ def index():
         <!-- TAB 5: HISTORY VIEWER -->
         <section id="tab-history" class="tab-content">
             <div class="card">
-                <div class="card-header">
+                <div class="card-header" style="flex-wrap: wrap; gap: 12px;">
                     <div>
-                        <div class="card-title">Audit Trail & Query Execution History</div>
-                        <div class="card-subtitle">Full compliance log of executed queries, latencies, and derived insights</div>
+                        <div class="card-title">
+                            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="10"></circle><polyline points="12 6 12 12 16 14"></polyline></svg>
+                            Audit Trail & Query Execution History
+                            <span class="badge-pill" id="historyCountBadge" style="font-size:11px; margin-left:8px;">0 Runs</span>
+                        </div>
+                        <div class="card-subtitle">Full compliance log of executed queries, latencies, and derived insights. Export or import runs across environments.</div>
                     </div>
-                    <button class="btn-secondary" onclick="loadHistory()">
-                        <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor"><polyline points="23 4 23 10 17 10"></polyline><polyline points="1 20 1 14 7 14"></polyline><path d="M3.51 9a9 9 0 0 1 14.85-3.36L23 10M1 14l4.64 4.36A9 9 0 0 0 20.49 15"></path></svg>
-                        Refresh History
-                    </button>
+                    <div style="display:flex; gap:8px; flex-wrap:wrap; align-items:center;">
+                        <!-- Hidden file input for import -->
+                        <input type="file" id="historyFileInput" accept=".json,application/json" style="display:none;" onchange="handleHistoryFileImport(event)">
+                        
+                        <button class="btn-primary" onclick="exportHistoryJSON()" title="Download entire history as structured JSON bundle">
+                            <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path><polyline points="7 10 12 15 17 10"></polyline><line x1="12" y1="15" x2="12" y2="3"></line></svg>
+                            <span>Download JSON</span>
+                        </button>
+                        <button class="btn-secondary" onclick="exportHistoryCSV()" title="Download entire history as CSV">
+                            <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path><polyline points="7 10 12 15 17 10"></polyline><line x1="12" y1="15" x2="12" y2="3"></line></svg>
+                            <span>Download CSV</span>
+                        </button>
+                        <button class="btn-secondary" onclick="triggerImportHistory()" title="Import history JSON file exported from this or another instance">
+                            <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path><polyline points="17 8 12 3 7 8"></polyline><line x1="12" y1="3" x2="12" y2="15"></line></svg>
+                            <span>Import JSON</span>
+                        </button>
+                        <button class="btn-secondary" onclick="clearAllHistory()" title="Clear all history entries">
+                            <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor"><polyline points="3 6 5 6 21 6"></polyline><path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"></path></svg>
+                            <span>Clear</span>
+                        </button>
+                        <button class="btn-secondary" onclick="loadHistory()" title="Refresh query history">
+                            <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor"><polyline points="23 4 23 10 17 10"></polyline><polyline points="1 20 1 14 7 14"></polyline><path d="M3.51 9a9 9 0 0 1 14.85-3.36L23 10M1 14l4.64 4.36A9 9 0 0 0 20.49 15"></path></svg>
+                            <span>Refresh</span>
+                        </button>
+                    </div>
                 </div>
                 <div class="table-responsive">
                     <table>
@@ -2112,7 +2272,7 @@ def index():
                                 <th>Rows</th>
                                 <th>Executive Summary</th>
                                 <th>Timestamp</th>
-                                <th>Action</th>
+                                <th>Actions</th>
                             </tr>
                         </thead>
                         <tbody id="historyTableBody"></tbody>
@@ -3022,37 +3182,190 @@ def index():
             });
         }
 
-        // --- HISTORY ---
-        async function loadHistory() {
-            const res = await fetch('/api/history');
-            const history = await res.json();
-            const tbody = document.getElementById('historyTableBody');
-            tbody.innerHTML = '';
+        // --- HISTORY STATE & ACTIONS ---
+        let currentHistoryRecords = [];
 
-            history.forEach(h => {
-                const tr = document.createElement('tr');
-                const isSuccess = h.execution_status === 'SUCCESS';
-                tr.innerHTML = `
-                    <td>${h.history_id}</td>
-                    <td><strong>${escapeHtml(h.user_query)}</strong></td>
-                    <td><span class="badge-pill" style="background:${isSuccess ? 'var(--emerald-bg)' : 'var(--rose-bg)'}; color:${isSuccess ? 'var(--emerald)' : 'var(--rose)'}; border-color:${isSuccess ? 'rgba(16,185,129,0.3)' : 'rgba(244,63,94,0.3)'};">${h.execution_status}</span></td>
-                    <td style="font-family:var(--font-mono); font-size:12px;">${h.execution_time_ms} ms</td>
-                    <td>${h.row_count}</td>
-                    <td style="max-width:280px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; color:var(--text-secondary);">${escapeHtml(h.summary_insights || '')}</td>
-                    <td style="color:var(--text-muted); font-size:11px;">${h.created_at}</td>
-                    <td>
-                        <button class="btn-secondary" style="padding:4px 10px; font-size:11px;" onclick="reRunQuery('${escapeJs(h.user_query)}')">
-                            Run
-                        </button>
-                    </td>
-                `;
-                tbody.appendChild(tr);
-            });
+        async function loadHistory() {
+            try {
+                const res = await fetch('/api/history?limit=100');
+                currentHistoryRecords = await res.json();
+                const tbody = document.getElementById('historyTableBody');
+                const badge = document.getElementById('historyCountBadge');
+                if (badge) badge.textContent = `${currentHistoryRecords.length} Runs`;
+                tbody.innerHTML = '';
+
+                if (currentHistoryRecords.length === 0) {
+                    tbody.innerHTML = `
+                        <tr>
+                            <td colspan="8" style="text-align:center; padding:36px; color:var(--text-muted); font-size:13px;">
+                                No query history runs recorded yet. Ask questions in the <strong>Ask Question</strong> tab or click <strong>Import JSON</strong> to load previous runs.
+                            </td>
+                        </tr>
+                    `;
+                    return;
+                }
+
+                currentHistoryRecords.forEach(h => {
+                    const tr = document.createElement('tr');
+                    const isSuccess = h.execution_status === 'SUCCESS';
+                    tr.innerHTML = `
+                        <td>${h.history_id}</td>
+                        <td><strong>${escapeHtml(h.user_query)}</strong></td>
+                        <td><span class="badge-pill" style="background:${isSuccess ? 'var(--emerald-bg)' : 'var(--rose-bg)'}; color:${isSuccess ? 'var(--emerald)' : 'var(--rose)'}; border-color:${isSuccess ? 'rgba(16,185,129,0.3)' : 'rgba(244,63,94,0.3)'};">${h.execution_status}</span></td>
+                        <td style="font-family:var(--font-mono); font-size:12px;">${h.execution_time_ms} ms</td>
+                        <td>${h.row_count}</td>
+                        <td style="max-width:280px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; color:var(--text-secondary); font-size:12px;">${escapeHtml(h.summary_insights || '')}</td>
+                        <td style="color:var(--text-muted); font-size:11px;">${h.created_at}</td>
+                        <td>
+                            <div style="display:flex; gap:6px;">
+                                <button class="btn-secondary" style="padding:4px 8px; font-size:11px;" onclick="reRunQuery('${escapeJs(h.user_query)}')" title="Re-run this question in Ask Question">
+                                    Run
+                                </button>
+                                <button class="btn-secondary" style="padding:4px 8px; font-size:11px;" onclick="downloadSingleRunJSON(${h.history_id})" title="Download this run as JSON">
+                                    <svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path><polyline points="7 10 12 15 17 10"></polyline><line x1="12" y1="15" x2="12" y2="3"></line></svg>
+                                    JSON
+                                </button>
+                            </div>
+                        </td>
+                    `;
+                    tbody.appendChild(tr);
+                });
+            } catch (err) {
+                console.error('Failed to load history:', err);
+                showToast('Failed to load query history', 'error');
+            }
         }
 
         function reRunQuery(query) {
             switchTab('ask');
             setQuery(query);
+        }
+
+        async function exportHistoryJSON() {
+            try {
+                const res = await fetch('/api/history/export?format=json');
+                if (!res.ok) throw new Error('Failed to export history');
+                const data = await res.json();
+                const jsonStr = JSON.stringify(data, null, 2);
+                const blob = new Blob([jsonStr], { type: 'application/json' });
+                const url = URL.createObjectURL(blob);
+                const a = document.createElement('a');
+                const now = new Date();
+                const dateStr = now.toISOString().replace(/[:.]/g, '-').slice(0, 19);
+                a.href = url;
+                a.download = `reportagent_history_${dateStr}.json`;
+                document.body.appendChild(a);
+                a.click();
+                document.body.removeChild(a);
+                URL.revokeObjectURL(url);
+                showToast(`Downloaded ${data.total_records} history runs as JSON`, 'success');
+            } catch (err) {
+                showToast(`Export failed: ${err.message}`, 'error');
+            }
+        }
+
+        async function exportHistoryCSV() {
+            try {
+                window.location.href = '/api/history/export?format=csv';
+                showToast('Downloading query history as CSV...', 'info');
+            } catch (err) {
+                showToast(`CSV export failed: ${err.message}`, 'error');
+            }
+        }
+
+        function triggerImportHistory() {
+            const input = document.getElementById('historyFileInput');
+            if (input) {
+                input.value = '';
+                input.click();
+            }
+        }
+
+        async function handleHistoryFileImport(event) {
+            const file = event.target.files && event.target.files[0];
+            if (!file) return;
+
+            const reader = new FileReader();
+            reader.onload = async (e) => {
+                try {
+                    const content = e.target.result;
+                    const parsed = JSON.parse(content);
+                    
+                    const res = await fetch('/api/history/import', {
+                        method: 'POST',
+                        headers: { 'Content-Type': 'application/json' },
+                        body: JSON.stringify(parsed)
+                    });
+                    const result = await res.json();
+
+                    if (res.ok && result.success) {
+                        showToast(result.message, 'success');
+                        if (typeof logToConsole === 'function') {
+                            logToConsole('success', `Imported ${result.imported_count} history runs from file "${file.name}".`);
+                        }
+                        loadHistory();
+                    } else {
+                        showToast(`Import failed: ${result.detail || result.message}`, 'error');
+                        if (typeof logToConsole === 'function') {
+                            logToConsole('error', `Import error: ${result.detail || result.message}`);
+                        }
+                    }
+                } catch (err) {
+                    showToast(`Failed to parse JSON file: ${err.message}`, 'error');
+                }
+            };
+            reader.readAsText(file);
+        }
+
+        async function downloadSingleRunJSON(historyId) {
+            try {
+                const item = currentHistoryRecords.find(r => r.history_id === historyId);
+                let recordToExport = item;
+                if (!recordToExport) {
+                    const res = await fetch(`/api/history/${historyId}`);
+                    recordToExport = await res.json();
+                }
+                const exportObj = {
+                    "export_version": "1.0",
+                    "app": "ReportAgent",
+                    "exported_at": new Date().toISOString(),
+                    "record": recordToExport
+                };
+                const jsonStr = JSON.stringify(exportObj, null, 2);
+                const blob = new Blob([jsonStr], { type: 'application/json' });
+                const url = URL.createObjectURL(blob);
+                const a = document.createElement('a');
+                a.href = url;
+                a.download = `query_run_${historyId}.json`;
+                document.body.appendChild(a);
+                a.click();
+                document.body.removeChild(a);
+                URL.revokeObjectURL(url);
+                showToast(`Downloaded run #${historyId} as JSON`, 'success');
+            } catch (err) {
+                showToast(`Failed to download run #${historyId}: ${err.message}`, 'error');
+            }
+        }
+
+        async function clearAllHistory() {
+            if (!confirm('Are you sure you want to clear all query execution history runs? This cannot be undone.')) {
+                return;
+            }
+            try {
+                const res = await fetch('/api/history', { method: 'DELETE' });
+                const result = await res.json();
+                if (res.ok && result.success) {
+                    showToast('Query history cleared', 'success');
+                    if (typeof logToConsole === 'function') {
+                        logToConsole('warn', 'Query history database table cleared by user.');
+                    }
+                    loadHistory();
+                } else {
+                    showToast(`Clear failed: ${result.detail || result.message}`, 'error');
+                }
+            } catch (err) {
+                showToast(`Failed to clear history: ${err.message}`, 'error');
+            }
         }
 
         function escapeHtml(str) {

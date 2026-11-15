@@ -479,7 +479,7 @@
                             </div>
                             <div class="diag-row">
                                 <span class="diag-label">Target Model:</span>
-                                <span class="diag-val font-mono" id="diagLlmModel">gemini-2.5-flash</span>
+                                <span class="diag-val font-mono" id="diagLlmModel">gemini-3.1-flash-lite</span>
                             </div>
                             <div class="diag-row">
                                 <span class="diag-label">API Key Status:</span>
@@ -623,14 +623,14 @@
                         ReportAgent is built with a <strong>dual-engine architecture</strong> that guarantees uninterrupted operation in any deployment scenario:
                     </p>
                     <ul style="margin-left: 20px; margin-bottom: 14px; display:flex; flex-direction:column; gap:6px;">
-                        <li><strong>Gemini 2.5 Flash Engine:</strong> When a valid <code style="background:var(--bg); padding:2px 6px; border-radius:4px; font-family:var(--font-mono); color:var(--accent);">GEMINI_API_KEY</code> is present in <code style="background:var(--bg); padding:2px 6px; border-radius:4px; font-family:var(--font-mono);">.env</code>, all natural language questions are synthesized into optimized SQLite queries using Google DeepMind's Gemini LLM.</li>
+                        <li><strong>Gemini 3.1 Flash Lite Engine:</strong> When a valid <code style="background:var(--bg); padding:2px 6px; border-radius:4px; font-family:var(--font-mono); color:var(--accent);">GEMINI_API_KEY</code> is present in <code style="background:var(--bg); padding:2px 6px; border-radius:4px; font-family:var(--font-mono);">.env</code>, all natural language questions are synthesized into optimized SQLite queries using Google DeepMind's Gemini LLM (<code style="background:var(--bg); padding:2px 6px; border-radius:4px; font-family:var(--font-mono); color:var(--accent);">gemini-3.1-flash-lite</code>).</li>
                         <li><strong>Offline Heuristic Analytics Engine:</strong> If no API key is configured or when running offline, ReportAgent switches seamlessly to its deterministic semantic rules, calculating exact SQL, generating chart specs, and producing quantitative executive insights with <strong>zero external network calls</strong>.</li>
                         <li><strong>Safe Credentials Protocol:</strong> API keys are never transmitted in full to the client browser, never logged in unmasked plain-text, and never committed to source control.</li>
                     </ul>
                     <div style="background: var(--bg); border: 1px solid var(--border); padding: 12px 16px; border-radius: var(--radius-md); font-family: var(--font-mono); font-size: 12px; color: var(--text-primary);">
                         # Example .env configuration<br>
                         GEMINI_API_KEY=AIzaSy...your_key_here<br>
-                        LLM_MODEL=gemini-2.5-flash<br>
+                        LLM_MODEL=gemini-3.1-flash-lite<br>
                         PORT=8096
                     </div>
                 </div>

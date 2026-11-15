@@ -554,35 +554,69 @@
                     incomingFksHtml = '<span style="font-size:12px; color:var(--text-muted);">No external tables reference this entity as parent</span>';
                 }
 
-                // 3. Columns List with PK and FK lineage tags
+                // 3. Columns List as a structured schema table
                 const fkFromCols = (info.foreign_keys || []).map(f => f.from_column);
-                const colsHtml = info.columns.map(c => {
-                    let colBadge = '';
+                const colsTableRows = info.columns.map(c => {
+                    let constraintBadge = '<span style="color:var(--text-muted); font-size:11px;">—</span>';
+                    let lineageHtml = '<span style="color:var(--text-muted); font-size:11px;">None</span>';
+                    let keyIcon = '';
+
                     if (c.pk) {
-                        colBadge = '<span class="th-tag th-tag-pk">PRIMARY KEY</span>';
+                        constraintBadge = '<span class="th-tag th-tag-pk">PRIMARY KEY</span>';
+                        keyIcon = `<svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" style="color:var(--amber); margin-right:5px; vertical-align:middle; flex-shrink:0;"><circle cx="7.5" cy="15.5" r="5.5"></circle><path d="m21 2-9.6 9.6"></path><path d="m15.5 7.5 3 3"></path></svg>`;
+
+                        // Check if referenced as parent by child tables
+                        const children = (info.referenced_by || []).filter(r => r.parent_column === c.name);
+                        if (children.length > 0) {
+                            lineageHtml = children.map(r => `
+                                <span class="relation-chip parent-to-children" style="font-size:11px; padding:2px 7px; margin:2px 4px 2px 0;">
+                                    <span>◄ ${r.child_table}.${r.child_column}</span>
+                                </span>
+                            `).join('');
+                        }
                     } else if (fkFromCols.includes(c.name)) {
                         const target = info.foreign_keys.find(f => f.from_column === c.name);
-                        colBadge = `<span class="th-tag th-tag-fk">FK ➜ ${target.to_table}</span>`;
+                        constraintBadge = '<span class="th-tag th-tag-fk">FOREIGN KEY</span>';
+                        keyIcon = `<svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" style="color:var(--cyan); margin-right:5px; vertical-align:middle; flex-shrink:0;"><path d="M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71"></path><path d="M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71"></path></svg>`;
+                        if (target) {
+                            lineageHtml = `
+                                <span class="relation-chip child-to-parent" style="font-size:11px; padding:2px 7px; margin:2px 4px 2px 0;">
+                                    <span>➜ ${target.to_table}.${target.to_column}</span>
+                                </span>
+                            `;
+                        }
                     }
+
+                    const nullabilityBadge = c.notnull
+                        ? '<span style="color:var(--rose); font-weight:600; font-size:11px; background:var(--rose-bg); padding:2px 6px; border-radius:3px; border:1px solid rgba(244,63,94,0.3);">NOT NULL</span>'
+                        : '<span style="color:var(--text-muted); font-size:11px;">NULLABLE</span>';
+
+                    const defaultValHtml = (c.default_value !== null && c.default_value !== undefined)
+                        ? `<code style="font-size:11px; background:var(--surface-hover); color:var(--text-primary); padding:2px 6px; border-radius:3px; font-family:var(--font-mono); border:1px solid var(--border);">${escapeHtml(String(c.default_value))}</code>`
+                        : '<span style="color:var(--text-muted); font-size:11px;">—</span>';
+
                     return `
-                        <div class="schema-col-item">
-                            <div class="schema-col-left">
-                                <span class="col-key-icon">${c.pk ? '🔑' : (fkFromCols.includes(c.name) ? '🔗' : '▫️')}</span>
-                                <strong>${c.name}</strong>
-                                <span style="font-family:var(--font-mono); font-size:11px; color:var(--text-muted);">(${c.type})</span>
-                            </div>
-                            <div>
-                                ${colBadge}
-                                ${c.notnull ? '<span style="font-size:10px; color:var(--amber); margin-left:4px;">REQ</span>' : ''}
-                            </div>
-                        </div>
+                        <tr>
+                            <td style="color:var(--text-muted); font-family:var(--font-mono); font-size:11px; width:45px;">${c.cid + 1}</td>
+                            <td>
+                                <div style="display:inline-flex; align-items:center;">
+                                    ${keyIcon}
+                                    <strong style="color:var(--text-primary); font-size:13px;">${escapeHtml(c.name)}</strong>
+                                </div>
+                            </td>
+                            <td><span class="font-mono" style="color:var(--accent); font-weight:600; font-size:11.5px;">${escapeHtml(c.type || 'TEXT')}</span></td>
+                            <td>${constraintBadge}</td>
+                            <td>${nullabilityBadge}</td>
+                            <td>${defaultValHtml}</td>
+                            <td><div style="display:flex; flex-wrap:wrap; gap:4px; align-items:center;">${lineageHtml}</div></td>
+                        </tr>
                     `;
                 }).join('');
 
                 box.innerHTML = `
                     <div class="schema-table-header">
                         <div class="schema-table-title">
-                            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor"><rect x="3" y="3" width="18" height="18" rx="2" ry="2"></rect><line x1="3" y1="9" x2="21" y2="9"></line><line x1="9" y1="21" x2="9" y2="9"></line></svg>
+                            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="3" width="18" height="18" rx="2" ry="2"></rect><line x1="3" y1="9" x2="21" y2="9"></line><line x1="9" y1="21" x2="9" y2="9"></line></svg>
                             <span>${tbl}</span>
                             <span class="badge-pill" style="font-size:11px; font-weight:normal;">${Number(info.total_rows).toLocaleString()} rows</span>
                         </div>
@@ -594,24 +628,40 @@
                     <!-- Relational Connectivity Panel -->
                     <div class="relations-panel">
                         <div class="relation-group-title">
-                            <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor"><circle cx="18" cy="5" r="3"></circle><circle cx="6" cy="12" r="3"></circle><circle cx="18" cy="19" r="3"></circle><line x1="8.59" y1="13.51" x2="15.42" y2="17.49"></line><line x1="15.41" y1="6.51" x2="8.59" y2="10.49"></line></svg>
+                            <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="18" cy="5" r="3"></circle><circle cx="6" cy="12" r="3"></circle><circle cx="18" cy="19" r="3"></circle><line x1="8.59" y1="13.51" x2="15.42" y2="17.49"></line><line x1="15.41" y1="6.51" x2="8.59" y2="10.49"></line></svg>
                             Parent Lineage (Child ➜ Parent Foreign Keys)
                         </div>
                         <div style="margin-bottom:12px;">${outgoingFksHtml}</div>
 
                         <div class="relation-group-title">
-                            <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor"><circle cx="6" cy="5" r="3"></circle><circle cx="18" cy="12" r="3"></circle><circle cx="6" cy="19" r="3"></circle><line x1="15.41" y1="13.51" x2="8.59" y2="17.49"></line><line x1="8.59" y1="6.51" x2="15.42" y2="10.49"></line></svg>
+                            <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="6" cy="5" r="3"></circle><circle cx="18" cy="12" r="3"></circle><circle cx="6" cy="19" r="3"></circle><line x1="15.41" y1="13.51" x2="8.59" y2="17.49"></line><line x1="8.59" y1="6.51" x2="15.42" y2="10.49"></line></svg>
                             Child Dependents (Tables Referencing This Primary Key)
                         </div>
                         <div>${incomingFksHtml}</div>
                     </div>
 
-                    <!-- Column Definition Grid -->
-                    <div style="font-size:11.5px; font-weight:700; text-transform:uppercase; letter-spacing:0.5px; color:var(--text-muted); margin-bottom:8px;">
-                        Column Definitions & Types (${info.columns.length} columns)
+                    <!-- Column Definition Table -->
+                    <div style="font-size:11.5px; font-weight:700; text-transform:uppercase; letter-spacing:0.5px; color:var(--text-muted); margin-bottom:8px; display:flex; justify-content:space-between; align-items:center;">
+                        <span>Column Definitions &amp; Constraints (${info.columns.length} columns)</span>
+                        <span style="font-size:11px; text-transform:none; font-weight:normal; color:var(--text-muted);">Standard Relational Schema View</span>
                     </div>
-                    <div class="schema-columns-grid">
-                        ${colsHtml}
+                    <div class="table-responsive" style="max-height:none;">
+                        <table class="schema-columns-table">
+                            <thead>
+                                <tr>
+                                    <th style="width:45px;">#</th>
+                                    <th>Column Name</th>
+                                    <th>Data Type</th>
+                                    <th>Key / Constraint</th>
+                                    <th>Nullability</th>
+                                    <th>Default Value</th>
+                                    <th>Relational Lineage</th>
+                                </tr>
+                            </thead>
+                            <tbody>
+                                ${colsTableRows}
+                            </tbody>
+                        </table>
                     </div>
                 `;
                 container.appendChild(box);

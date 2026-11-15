@@ -102,6 +102,25 @@ flowchart TD
    * **Data-to-Decision Leap**: Not just showing raw numbers, but formulating "So What? Now What?" insights.
    * **Zero Lock-in Data Sandbox**: Out-of-the-box local testing via DuckDB/SQLite with instant loading of CSV/Parquet files.
 
+### 3. Lightweight Embedded Database & Synthetic Seed Data
+To keep the framework light, fast, and zero-configuration:
+* **Storage Engine**: Embedded **SQLite** (`data/reporting_agent.db`), requiring zero server processes, credentials, or network setup.
+* **Synthetic Seed Dataset (`seed_data.py`)**: Automatically populates realistic, relational business tables on first run:
+  * `customers`: Customer profiles, segments (Enterprise, Mid-Market, SMB), acquisition channels, and signup dates.
+  * `products`: Product catalog, categories, pricing, and unit margins.
+  * `orders`: Order transactions, order statuses, quantities, discounts, and payment methods.
+  * `support_tickets`: Customer support tickets, issue categories, resolution times, and satisfaction scores (CSAT).
+* **Metadata Auto-Extraction**: SQLite `PRAGMA table_info()` and `PRAGMA foreign_key_list()` introspect tables, column datatypes, and relationships without external catalogs.
+
+### 4. Zero-Click Launcher (`run.bat`) & Environment Configuration (`.env`)
+A cross-platform Windows batch launcher with built-in pre-flight checks:
+* Validates Python 3.10+ installation.
+* Automatically creates `.env` from `.env.example` if not present.
+* Configurable networking via `.env`: defaults to `HOST=127.0.0.1` and `PORT=8096`.
+* Automatically creates and seeds `data/reporting_agent.db` via `seed_data.py` if missing.
+* Automatically launches the default web browser to `http://127.0.0.1:8096`.
+* Starts the high-performance, lightweight FastAPI server running the 5-tab application and the 4-stage agent pipeline.
+
 ---
 
 ## Scope & The "Not Doing" List
@@ -129,26 +148,27 @@ flowchart TD
 ## Actionable Execution Plan
 
 ### Step-by-Step Implementation Checklist
-1. **[Foundation] Environment & Data Layer**:
-   * Initialize Python project (`pyproject.toml` or `requirements.txt`).
-   * Setup DuckDB instance with synthetic or sample datasets (e.g., Customers, Orders, Subscriptions).
-2. **[Core] Schema & Metadata Engine**:
-   * Build schema extractor returning JSON definitions of tables, columns, primary/foreign keys, and 3 representative sample rows per table.
-3. **[Agent 1] Text-to-SQL Prompt & Generator**:
-   * Write dialect-specific system prompt injecting schema context.
-   * Implement token-capped prompt formatting and output parsing.
-4. **[Agent 2] Execution & Self-Healing Loop**:
-   * Wrap execution in `try-except` block.
-   * If error: construct repair prompt with `original_query + error_message + schema` and re-run.
-5. **[Agent 3] Plotly Visualizer**:
-   * Implement automated chart recommendation logic (aggregations $\to$ Bar/Line, distributions $\to$ Histogram, multi-metric $\to$ Scatter).
-6. **[Agent 4] Decision Synthesizer**:
-   * Extract summary statistics (min, max, mean, top 3, total volume).
-   * Instruct LLM to produce: 1-line headline, 3-bullet quantitative findings, and 1 actionable recommendation.
-7. **[Frontend] The 5-Viewer UI**:
-   * Build Streamlit dashboard with tabs: **Ask Question**, **Data Sets**, **Schema Explorer**, **History**, **Saved Dashboard**.
-8. **[Validation] End-to-End Stress Test**:
-   * Test 10 diverse queries (aggregation, multi-table joins, date math, out-of-domain questions).
+1. **[Foundation] Environment & Lightweight Data Layer**:
+   * Initialize lightweight `requirements.txt` (`streamlit`, `pandas`, `plotly`, `google-genai`).
+   * Create `seed_data.py` to generate and populate `data/reporting_agent.db` with realistic synthetic tables (`customers`, `products`, `orders`, `support_tickets`).
+2. **[Launcher] Zero-Click Launcher (`launch.bat`)**:
+   * Write Windows `.bat` script with Python PATH check, virtual environment check, auto-seeding, and automatic browser opening.
+3. **[Core] Schema & Metadata Engine (`schema_engine.py`)**:
+   * Build SQLite introspection module extracting column types, foreign keys, row counts, and sample records.
+4. **[Agent 1 & 2] Text-to-SQL + Self-Healing Execution (`agent_sql.py`)**:
+   * Dialect-aware SQL generator with schema context and read-only query guardrails (`SELECT` only).
+   * Automated retry handler catching SQLite syntax errors and column mismatches.
+5. **[Agent 3 & 4] Plotly Visualizer & Executive Insights (`agent_insights.py`)**:
+   * Heuristic + LLM chart picker producing interactive Plotly figures.
+   * Executive takeaway generator summarizing quantitative trends and action points.
+6. **[Frontend] 5-Viewer Streamlit App (`app.py`)**:
+   * Tab 1: **Ask Question** (Natural language query interface + agent steps).
+   * Tab 2: **Data Sets Viewer** (Interactive tables, pagination, search).
+   * Tab 3: **Metadata / Schema Viewer** (DDL, column types, relationships).
+   * Tab 4: **History Viewer** (Log of prior queries, SQL, charts, and execution status).
+   * Tab 5: **Dashboard Viewer** (Pinned charts and saved executive summaries).
+7. **[Validation] End-to-End Testing**:
+   * Run `launch.bat`, verify DB seeding, test sample business queries, and confirm chart generation.
 
 ### Rapid Schedule (7-Day Sprint)
 

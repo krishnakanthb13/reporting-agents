@@ -795,6 +795,38 @@
             width: 100%;
         }
 
+        .chart-type-switcher {
+            display: inline-flex;
+            background: var(--bg);
+            border: 1px solid var(--border);
+            border-radius: var(--radius-sm);
+            padding: 2px;
+            gap: 2px;
+        }
+
+        .btn-chart-toggle {
+            background: transparent;
+            border: none;
+            color: var(--text-secondary);
+            font-size: 11px;
+            font-weight: 600;
+            padding: 3px 8px;
+            border-radius: 4px;
+            cursor: pointer;
+            transition: all 0.2s ease;
+            user-select: none;
+        }
+
+        .btn-chart-toggle:hover {
+            color: var(--text-primary);
+        }
+
+        .btn-chart-toggle.active {
+            background: var(--accent);
+            color: #ffffff;
+            box-shadow: 0 1px 3px rgba(14, 165, 233, 0.4);
+        }
+
         /* Code block with copy */
         .code-container {
             position: relative;

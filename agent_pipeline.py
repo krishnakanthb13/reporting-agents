@@ -118,26 +118,103 @@ def validate_readonly_sql(sql: str) -> bool:
     upper_cleaned = cleaned.upper()
     return upper_cleaned.startswith("SELECT") or upper_cleaned.startswith("WITH")
 
-# --- STAGE 1: Text to SQL ---
+# --- STAGE 1: Text to SQL & Visualization Intent ---
+
+def infer_semantic_viz_blueprint(user_query: str, sql: str) -> Dict[str, Any]:
+    """Infers the optimal visualization blueprint (X-axis, Y-axis, chart type) based on query semantics and SQL structure."""
+    q = user_query.lower()
+    sql_lower = sql.lower()
+    
+    # 1. Determine Chart Type
+    if any(k in q or k in sql_lower for k in ["trend", "month", "monthly", "over time", "daily", "timeline", "by date", "order_date", "signup_date"]):
+        chart_type = "line"
+    elif any(k in q for k in ["proportion", "breakdown", "share of", "percentage", "distribution"]) and any(k in q for k in ["segment", "status", "tier", "priority"]):
+        chart_type = "doughnut"
+    elif any(k in q for k in ["top customer", "top 5", "top 10", "product name", "customer name", "highest spend", "ranking"]):
+        chart_type = "horizontalBar"
+    else:
+        chart_type = "bar"
+        
+    # 2. Determine X-axis and Y-axis from question & SQL
+    x_col = "category"
+    x_label = "Product Category"
+    y_col = "total_revenue"
+    y_label = "Total Revenue ($)"
+    
+    if "category" in q or "product" in q or "sales by" in q:
+        x_col = "category" if "category" in sql_lower else "product_name"
+        x_label = "Product Category" if x_col == "category" else "Product Name"
+        y_col = "total_revenue" if "total_revenue" in sql_lower else "total_sales"
+        y_label = "Total Revenue ($)"
+    elif "segment" in q:
+        x_col = "segment"
+        x_label = "Customer Segment"
+        y_col = "total_monthly_spend" if "monthly_spend" in sql_lower else "total_customers"
+        y_label = "Total Spend ($)" if "spend" in sql_lower else "Customer Count"
+    elif "region" in q:
+        x_col = "region"
+        x_label = "Geographic Region"
+        y_col = "total_monthly_revenue" if "revenue" in sql_lower else "customer_count"
+        y_label = "Monthly Revenue ($)" if "revenue" in sql_lower else "Active Customers"
+    elif "ticket" in q or "csat" in q or "support" in q or "priority" in q:
+        x_col = "priority" if "priority" in sql_lower else "category"
+        x_label = "Ticket Priority" if x_col == "priority" else "Ticket Category"
+        y_col = "avg_csat_score" if "csat" in sql_lower else "total_tickets"
+        y_label = "Average CSAT Score" if "csat" in sql_lower else "Ticket Volume"
+    elif "trend" in q or "month" in q or "date" in sql_lower:
+        x_col = "month" if "month" in sql_lower else "order_date"
+        x_label = "Month"
+        y_col = "monthly_revenue" if "monthly_revenue" in sql_lower else "total_amount"
+        y_label = "Monthly Revenue ($)"
+    elif "name" in q or "customer" in q:
+        x_col = "name"
+        x_label = "Customer Name"
+        y_col = "lifetime_value" if "lifetime_value" in sql_lower else "total_orders"
+        y_label = "Lifetime Value ($)" if "value" in sql_lower else "Total Orders"
+        
+    return {
+        "recommended_chart": chart_type,
+        "x_axis_column": x_col,
+        "x_axis_label": x_label,
+        "y_axis_column": y_col,
+        "y_axis_label": y_label,
+        "chart_title": f"{y_label} by {x_label}",
+        "reasoning": f"Grounded semantic selection: {chart_type} chart with '{x_col}' as independent dimension and '{y_col}' as primary metric."
+    }
 
 def generate_sql_llm(user_query: str, error_context: Optional[str] = None, return_telemetry: bool = False):
     """Uses Gemini API if available, otherwise falls back to smart semantic rule engine."""
     api_key = os.environ.get("GEMINI_API_KEY")
     start_time = time.perf_counter()
     prompt = ""
-    raw_sql = ""
+    raw_response = ""
+    viz_blueprint = {}
 
     if api_key:
         try:
             from google import genai
             client = genai.Client(api_key=api_key)
-            prompt = f"""You are an expert SQLite Data Analyst.
-Translate the user's business question into a single, valid, optimized SQLite SELECT query.
+            prompt = f"""You are an expert SQLite Data Analyst and Business Intelligence Visualizer.
+Translate the user's business question into a single, valid, optimized SQLite SELECT query and determine the optimal chart visualization blueprint.
+
 Strict Rules:
-- Return ONLY the raw SQL code. No markdown fences (no ```sql), no commentary.
 - Read-only queries only. Never use INSERT, UPDATE, DELETE, or DROP.
 - Use explicit column aliases for calculated fields (e.g., AS total_revenue).
 - When filtering dates, use SQLite functions like datetime('now', '-90 days') or strftime('%Y-%m', date).
+- You MUST include the exact column needed for the horizontal category/dimension (X-axis) and the numeric measure (Y-axis).
+
+Visualization Selection Guidelines:
+- recommended_chart:
+  - "bar": For comparing categorical metrics across discrete entities (categories, segments, regions, priorities).
+  - "horizontalBar": When entity names are long (e.g., product names, customer names) or when ranking top N entities.
+  - "line": For continuous time-series, monthly/daily trends, or chronological sequences.
+  - "doughnut": For proportional distribution of a whole with <= 6 distinct segments.
+- x_axis_column: The exact column name from your SELECT query to plot on the horizontal X-axis (dimension/label).
+- x_axis_label: Clear, human-readable title for the X-axis (e.g., "Product Category", "Month", "Customer Segment").
+- y_axis_column: The exact numeric column name from your SELECT query to plot on the vertical Y-axis (metric/measure).
+- y_axis_label: Clear, human-readable title for the Y-axis with units (e.g., "Total Revenue ($)", "Average CSAT", "Total Orders").
+- chart_title: Concise, executive-ready chart title.
+- reasoning: 1 concise sentence explaining why this chart type and axis pairing best answers the user question.
 
 {SCHEMA_CONTEXT}
 
@@ -146,22 +223,56 @@ User Question: {user_query}
             if error_context:
                 prompt += f"\nPrevious attempt failed with error:\n{error_context}\nPlease correct the query.\n"
             
+            prompt += """
+Respond in valid JSON format ONLY with these exact keys:
+{
+  "sql": "<Raw SQLite SELECT query>",
+  "visualization": {
+    "recommended_chart": "<bar | horizontalBar | line | doughnut>",
+    "x_axis_column": "<exact column or alias from SELECT>",
+    "x_axis_label": "<User-friendly label for horizontal axis>",
+    "y_axis_column": "<exact numeric column or alias from SELECT>",
+    "y_axis_label": "<User-friendly label for vertical axis>",
+    "chart_title": "<Descriptive chart title>",
+    "reasoning": "<1-sentence reasoning on why this chart type and axes best answer the question>"
+  }
+}
+"""
+
             response = client.models.generate_content(
                 model=LLM_MODEL,
                 contents=prompt
             )
-            raw_sql = (response.text or "").strip()
-            # Clean possible markdown formatting
-            cleaned_sql = re.sub(r"^```(?:sql)?\s*", "", raw_sql, flags=re.IGNORECASE)
-            cleaned_sql = re.sub(r"\s*```$", "", cleaned_sql).strip()
+            raw_response = (response.text or "").strip()
+            cleaned = re.sub(r"^```(?:json)?\s*", "", raw_response, flags=re.IGNORECASE)
+            cleaned = re.sub(r"\s*```$", "", cleaned).strip()
+
+            parsed_json = None
+            try:
+                parsed_json = json.loads(cleaned)
+            except Exception:
+                match = re.search(r"(\{[\s\S]*\})", cleaned)
+                if match:
+                    try:
+                        parsed_json = json.loads(match.group(1))
+                    except Exception:
+                        pass
+
+            if parsed_json and isinstance(parsed_json, dict) and "sql" in parsed_json:
+                cleaned_sql = parsed_json["sql"]
+                viz_blueprint = parsed_json.get("visualization", {})
+            else:
+                cleaned_sql = cleaned
+                viz_blueprint = infer_semantic_viz_blueprint(user_query, cleaned_sql)
+
             formatted_sql = format_sql_query(cleaned_sql)
             elapsed = round((time.perf_counter() - start_time) * 1000, 2)
 
             if return_telemetry:
                 telemetry = {
                     "stage_number": 1,
-                    "stage_name": "Text-to-SQL Agent",
-                    "agent_role": "Translates business questions into optimized SQLite queries with schema context injection.",
+                    "stage_name": "Text-to-SQL & Visualization Intent Agent",
+                    "agent_role": "Translates business questions into optimized SQLite queries and formulates the AI visualization blueprint (X-Axis, Y-Axis, chart type).",
                     "model": LLM_MODEL,
                     "engine_mode": "Gemini API Active",
                     "latency_ms": elapsed,
@@ -171,13 +282,14 @@ User Question: {user_query}
                         "error_context": error_context
                     },
                     "prompt_sent": prompt,
-                    "raw_llm_response": raw_sql,
+                    "raw_llm_response": raw_response,
                     "output": {
-                        "generated_sql": formatted_sql
+                        "generated_sql": formatted_sql,
+                        "visualization_blueprint": viz_blueprint
                     },
-                    "handoff": "Formatted SQLite query passed to Stage 2 (Execution & Self-Healing Guardrail Agent)."
+                    "handoff": f"Formatted SQLite query passed to Stage 2; Recommended X-axis '{viz_blueprint.get('x_axis_column')}' and Y-axis '{viz_blueprint.get('y_axis_column')}' with '{viz_blueprint.get('recommended_chart')}' chart forwarded to Stage 3."
                 }
-                return formatted_sql, telemetry
+                return formatted_sql, telemetry, viz_blueprint
             return formatted_sql
         except Exception as e:
             print(f"[Agent 1] LLM call failed ({e}), falling back to heuristic engine.")
@@ -195,6 +307,15 @@ JOIN products p ON o.product_id = p.product_id
 WHERE o.payment_status = 'completed'
 GROUP BY p.category
 ORDER BY total_revenue DESC;"""
+        viz_blueprint = {
+            "recommended_chart": "bar",
+            "x_axis_column": "category",
+            "x_axis_label": "Product Category",
+            "y_axis_column": "total_revenue",
+            "y_axis_label": "Total Revenue ($)",
+            "chart_title": "Total Revenue by Product Category",
+            "reasoning": "Bar chart allows clear comparison of revenue across product categories."
+        }
     elif "churn" in q or "status" in q:
         fallback_sql = """SELECT segment,
        COUNT(*) AS total_customers,
@@ -203,6 +324,15 @@ ORDER BY total_revenue DESC;"""
 FROM customers
 GROUP BY segment
 ORDER BY churn_rate_pct DESC;"""
+        viz_blueprint = {
+            "recommended_chart": "bar",
+            "x_axis_column": "segment",
+            "x_axis_label": "Customer Segment",
+            "y_axis_column": "churn_rate_pct",
+            "y_axis_label": "Churn Rate (%)",
+            "chart_title": "Customer Churn Rate by Segment",
+            "reasoning": "Bar chart effectively compares churn percentages across customer segments."
+        }
     elif "ticket" in q or "csat" in q or "support" in q or "priority" in q:
         fallback_sql = """SELECT priority,
        COUNT(*) AS total_tickets,
@@ -211,6 +341,15 @@ ORDER BY churn_rate_pct DESC;"""
 FROM support_tickets
 GROUP BY priority
 ORDER BY total_tickets DESC;"""
+        viz_blueprint = {
+            "recommended_chart": "doughnut",
+            "x_axis_column": "priority",
+            "x_axis_label": "Ticket Priority",
+            "y_axis_column": "total_tickets",
+            "y_axis_label": "Total Tickets",
+            "chart_title": "Support Ticket Volume by Priority",
+            "reasoning": "Doughnut chart shows proportion of support ticket volumes by priority level."
+        }
     elif "top customer" in q or "highest spend" in q or "vip" in q:
         fallback_sql = """SELECT c.name, c.segment, c.region, c.plan_tier,
        ROUND(SUM(o.total_amount), 2) AS lifetime_value,
@@ -221,6 +360,15 @@ WHERE o.payment_status = 'completed'
 GROUP BY c.customer_id
 ORDER BY lifetime_value DESC
 LIMIT 10;"""
+        viz_blueprint = {
+            "recommended_chart": "horizontalBar",
+            "x_axis_column": "name",
+            "x_axis_label": "Customer Name",
+            "y_axis_column": "lifetime_value",
+            "y_axis_label": "Lifetime Value ($)",
+            "chart_title": "Top 10 Customers by Lifetime Value",
+            "reasoning": "Horizontal bar chart provides legible layout for customer names and ranked spending."
+        }
     elif "region" in q:
         fallback_sql = """SELECT region,
        COUNT(*) AS customer_count,
@@ -230,6 +378,15 @@ FROM customers
 WHERE status = 'active'
 GROUP BY region
 ORDER BY total_monthly_revenue DESC;"""
+        viz_blueprint = {
+            "recommended_chart": "bar",
+            "x_axis_column": "region",
+            "x_axis_label": "Geographic Region",
+            "y_axis_column": "total_monthly_revenue",
+            "y_axis_label": "Monthly Revenue ($)",
+            "chart_title": "Monthly Revenue by Region",
+            "reasoning": "Bar chart allows easy comparison of regional revenue contributions."
+        }
     elif "trend" in q or "monthly" in q or "over time" in q:
         fallback_sql = """SELECT strftime('%Y-%m', order_date) AS month,
        ROUND(SUM(total_amount), 2) AS monthly_revenue,
@@ -239,6 +396,15 @@ WHERE payment_status = 'completed'
 GROUP BY month
 ORDER BY month ASC
 LIMIT 12;"""
+        viz_blueprint = {
+            "recommended_chart": "line",
+            "x_axis_column": "month",
+            "x_axis_label": "Month",
+            "y_axis_column": "monthly_revenue",
+            "y_axis_label": "Monthly Revenue ($)",
+            "chart_title": "Monthly Revenue Trend",
+            "reasoning": "Line chart clearly demonstrates sequential monthly revenue trajectory over time."
+        }
     else:
         fallback_sql = """SELECT p.product_name,
        p.category,
@@ -250,14 +416,23 @@ WHERE o.payment_status = 'completed'
 GROUP BY p.product_id
 ORDER BY total_sales DESC
 LIMIT 10;"""
+        viz_blueprint = {
+            "recommended_chart": "horizontalBar",
+            "x_axis_column": "product_name",
+            "x_axis_label": "Product Name",
+            "y_axis_column": "total_sales",
+            "y_axis_label": "Total Sales ($)",
+            "chart_title": "Top Products by Total Sales",
+            "reasoning": "Horizontal bar chart provides legible layout for longer product names."
+        }
 
     formatted_sql = format_sql_query(fallback_sql)
     elapsed = round((time.perf_counter() - start_time) * 1000, 2)
     if return_telemetry:
         telemetry = {
             "stage_number": 1,
-            "stage_name": "Text-to-SQL Agent",
-            "agent_role": "Translates business questions into optimized SQLite queries using semantic template matching.",
+            "stage_name": "Text-to-SQL & Visualization Intent Agent",
+            "agent_role": "Translates business questions into optimized SQLite queries and infers the visualization blueprint using semantic pattern matching.",
             "model": "Offline Semantic Pattern Engine",
             "engine_mode": "Offline Heuristic Fallback" if api_key else "Offline Heuristic Rules",
             "latency_ms": elapsed,
@@ -267,13 +442,14 @@ LIMIT 10;"""
                 "error_context": error_context
             },
             "prompt_sent": f"Semantic token pattern match on: '{user_query}' against business query templates.",
-            "raw_llm_response": fallback_sql,
+            "raw_llm_response": json.dumps({"sql": fallback_sql, "visualization": viz_blueprint}, indent=2),
             "output": {
-                "generated_sql": formatted_sql
+                "generated_sql": formatted_sql,
+                "visualization_blueprint": viz_blueprint
             },
-            "handoff": "Formatted SQLite query passed to Stage 2 (Execution & Self-Healing Guardrail Agent)."
+            "handoff": f"Formatted SQLite query passed to Stage 2; Recommended X-axis '{viz_blueprint.get('x_axis_column')}' and Y-axis '{viz_blueprint.get('y_axis_column')}' with '{viz_blueprint.get('recommended_chart')}' chart forwarded to Stage 3."
         }
-        return formatted_sql, telemetry
+        return formatted_sql, telemetry, viz_blueprint
     return formatted_sql
 
 # --- STAGE 2: Execution & Self-Healing Loop ---
@@ -402,11 +578,22 @@ def execute_sql_with_healing(sql_query: str, user_query: str, max_retries: int =
 
 # --- STAGE 3: Visualization Generator ---
 
-def generate_visualization_spec(columns: List[str], rows: List[Dict[str, Any]], return_telemetry: bool = False):
-    """Inspects tabular results and creates an interactive Chart.js configuration."""
+def generate_visualization_spec(
+    columns: List[str], 
+    rows: List[Dict[str, Any]], 
+    viz_blueprint: Optional[Dict[str, Any]] = None,
+    user_query: str = "",
+    return_telemetry: bool = False
+):
+    """
+    Stage 3: Visualization Specialist Agent.
+    Evaluates executed tabular dataset, validates AI-recommended axis mappings and chart type,
+    enforces structural axis invariants (independent dimension on X, quantitative metric on Y),
+    and synthesizes an interactive Chart.js specification.
+    """
     start_time = time.perf_counter()
     if not rows or not columns:
-        res = {"chart_type": "none", "config": None}
+        res = {"chart_type": "none", "config": None, "title": "No Data Plotted"}
         if return_telemetry:
             telemetry = {
                 "stage_number": 3,
@@ -421,85 +608,189 @@ def generate_visualization_spec(columns: List[str], rows: List[Dict[str, Any]], 
             return res, telemetry
         return res
 
-    # Identify label column (first text column) and numeric columns
-    label_col = columns[0]
-    numeric_cols = []
-
-    for col in columns:
-        first_val = rows[0].get(col)
-        if isinstance(first_val, (int, float)) and not (col.endswith("_id") or col == "id"):
-            numeric_cols.append(col)
-
-    if not numeric_cols and len(columns) > 1:
-        label_col = columns[0]
-        numeric_cols = [columns[1]]
-
-    # Choose chart type based on column count and naming
-    col_str = " ".join(columns).lower()
     row_count = len(rows)
+    blueprint = viz_blueprint or {}
 
-    if "month" in col_str or "date" in col_str or "day" in col_str:
+    # 1. Column Metadata Profiling
+    col_profiles = {}
+    for col in columns:
+        vals = [r.get(col) for r in rows if r.get(col) is not None]
+        is_num = len(vals) > 0 and all(isinstance(v, (int, float)) for v in vals)
+        is_id = col.endswith("_id") or col == "id"
+        col_lower = col.lower()
+        is_date = any(k in col_lower for k in ["date", "month", "year", "time", "day", "created", "signup"])
+        distinct_vals = set(vals)
+        col_profiles[col] = {
+            "is_numeric": is_num,
+            "is_id": is_id,
+            "is_date": is_date,
+            "distinct_count": len(distinct_vals)
+        }
+
+    # 2. X-Axis (Category / Dimension / Timeline) Selection
+    target_x_col = blueprint.get("x_axis_column")
+    resolved_x_col = None
+
+    if target_x_col:
+        for c in columns:
+            if c.lower() == str(target_x_col).lower():
+                resolved_x_col = c
+                break
+
+    # Fallback X-axis resolution: Prefer non-ID text/date columns
+    if not resolved_x_col:
+        text_cols = [c for c in columns if not col_profiles[c]["is_numeric"] and not col_profiles[c]["is_id"]]
+        if text_cols:
+            resolved_x_col = text_cols[0]
+        else:
+            # All columns are numeric or IDs; pick column with most distinct values or first column
+            non_ids = [c for c in columns if not col_profiles[c]["is_id"]]
+            resolved_x_col = non_ids[0] if non_ids else columns[0]
+
+    # 3. Y-Axis (Metric / Measure / Value) Selection
+    target_y_col = blueprint.get("y_axis_column")
+    resolved_y_cols = []
+
+    if target_y_col:
+        for c in columns:
+            if c.lower() == str(target_y_col).lower() and col_profiles[c]["is_numeric"]:
+                resolved_y_cols.append(c)
+                break
+
+    # If target Y not found or not numeric, find all legitimate numeric metrics (excluding X-col and IDs)
+    if not resolved_y_cols:
+        for c in columns:
+            if c != resolved_x_col and col_profiles[c]["is_numeric"] and not col_profiles[c]["is_id"]:
+                resolved_y_cols.append(c)
+
+    # Edge case: no numeric columns found (e.g. query returned only names or text status)
+    if not resolved_y_cols:
+        resolved_y_cols = [columns[-1]] if len(columns) > 1 else [columns[0]]
+
+    # 4. Chart Type Determination
+    raw_chart = str(blueprint.get("recommended_chart") or "bar").lower().replace("_chart", "").replace("chart", "").strip()
+    if raw_chart in ["column", "verticalbar"]:
+        chart_type = "bar"
+    elif raw_chart in ["horizontalbar", "horizontal"]:
+        chart_type = "horizontalBar"
+    elif raw_chart in ["line", "area"]:
         chart_type = "line"
-    elif "segment" in col_str or "category" in col_str or "priority" in col_str or "region" in col_str:
-        chart_type = "doughnut" if row_count <= 5 and len(numeric_cols) == 1 else "bar"
+    elif raw_chart in ["doughnut", "pie"]:
+        if row_count > 6:
+            chart_type = "bar"
+        else:
+            chart_type = "doughnut"
     else:
         chart_type = "bar"
 
-    labels = [str(r.get(label_col, "")) for r in rows[:15]]
-    
-    # Palette
+    # Additional heuristics:
+    if col_profiles[resolved_x_col]["is_date"] and chart_type != "line":
+        chart_type = "line"
+
+    # If category labels are long (> 16 chars) and row_count >= 4, horizontal bar prevents label squashing
+    is_horizontal = (chart_type == "horizontalBar")
+    if not is_horizontal and chart_type == "bar":
+        sample_lens = [len(str(r.get(resolved_x_col, ""))) for r in rows[:10]]
+        if sample_lens and (sum(sample_lens) / len(sample_lens)) > 15 and row_count >= 4:
+            is_horizontal = True
+
+    # 5. Extract Sorted Labels & Data Series
+    plot_rows = list(rows)
+    if chart_type == "line" and col_profiles[resolved_x_col]["is_date"]:
+        try:
+            plot_rows = sorted(plot_rows, key=lambda r: str(r.get(resolved_x_col, "")))
+        except Exception:
+            pass
+
+    display_rows = plot_rows[:20]
+    labels = [str(r.get(resolved_x_col, "N/A")) for r in display_rows]
+
+    # Human-readable Axis Labels
+    x_label = blueprint.get("x_axis_label") or resolved_x_col.replace("_", " ").title()
+    primary_y = resolved_y_cols[0] if resolved_y_cols else "Value"
+    y_label = blueprint.get("y_axis_label") or primary_y.replace("_", " ").title()
+    chart_title = blueprint.get("chart_title") or f"{y_label} by {x_label}"
+
+    # Rich Palette
     colors = [
-        "rgba(59, 130, 246, 0.8)",   # Blue
-        "rgba(16, 185, 129, 0.8)",   # Emerald
-        "rgba(245, 158, 11, 0.8)",   # Amber
-        "rgba(239, 68, 68, 0.8)",    # Red
-        "rgba(139, 92, 246, 0.8)",   # Violet
-        "rgba(14, 165, 233, 0.8)",   # Sky
-        "rgba(236, 72, 153, 0.8)",   # Pink
-        "rgba(34, 197, 94, 0.8)",    # Green
+        "rgba(59, 130, 246, 0.85)",   # Blue
+        "rgba(16, 185, 129, 0.85)",   # Emerald
+        "rgba(245, 158, 11, 0.85)",   # Amber
+        "rgba(239, 68, 68, 0.85)",    # Red
+        "rgba(139, 92, 246, 0.85)",   # Violet
+        "rgba(14, 165, 233, 0.85)",   # Sky
+        "rgba(236, 72, 153, 0.85)",   # Pink
+        "rgba(34, 197, 94, 0.85)",    # Green
     ]
 
     datasets = []
-    for idx, num_col in enumerate(numeric_cols[:2]):
-        data = [r.get(num_col, 0) for r in rows[:15]]
+    for idx, num_col in enumerate(resolved_y_cols[:2]):
+        raw_vals = [r.get(num_col, 0) for r in display_rows]
+        num_vals = []
+        for v in raw_vals:
+            try:
+                num_vals.append(float(v) if v is not None else 0.0)
+            except Exception:
+                num_vals.append(0.0)
+
         bg = colors[idx % len(colors)] if chart_type != "doughnut" else colors[:len(labels)]
+        series_label = num_col.replace("_", " ").title() if len(resolved_y_cols) > 1 else y_label
+
         datasets.append({
-            "label": num_col.replace("_", " ").title(),
-            "data": data,
+            "label": series_label,
+            "data": num_vals,
             "backgroundColor": bg,
             "borderColor": bg if chart_type != "doughnut" else "#ffffff",
             "borderWidth": 2,
-            "fill": chart_type == "line"
+            "fill": chart_type == "line",
+            "tension": 0.3 if chart_type == "line" else 0
         })
 
+    final_chart_type = "bar" if is_horizontal else chart_type
+
     spec = {
-        "chart_type": chart_type,
+        "chart_type": final_chart_type,
+        "horizontal": is_horizontal,
         "labels": labels,
         "datasets": datasets,
-        "title": f"{label_col.replace('_', ' ').title()} Analysis"
+        "title": chart_title,
+        "x_axis_column": resolved_x_col,
+        "x_axis_label": x_label,
+        "y_axis_column": primary_y,
+        "y_axis_label": y_label,
+        "reasoning": blueprint.get("reasoning") or f"Grounded {final_chart_type} visualization mapping '{resolved_x_col}' to X-axis and '{primary_y}' to Y-axis."
     }
-    elapsed = round((time.perf_counter() - start_time) * 1000, 2)
 
+    elapsed = round((time.perf_counter() - start_time) * 1000, 2)
     if return_telemetry:
         telemetry = {
             "stage_number": 3,
             "stage_name": "Visualization Specialist Agent",
-            "agent_role": "Analyzes dimensional cardinality and quantitative distributions to determine optimal Chart.js presentation.",
+            "agent_role": "Evaluates user query intent, validates AI-recommended axis mappings against executed SQLite dataset, and enforces axis consistency.",
+            "model": "AI Axis Grounding & Chart.js Engine",
+            "engine_mode": "LLM Blueprint Grounded" if blueprint else "Deterministic Semantic Engine",
             "latency_ms": elapsed,
             "input": {
                 "columns": columns,
                 "row_count": len(rows),
-                "detected_label_column": label_col,
-                "detected_metric_columns": numeric_cols
+                "ai_blueprint_provided": bool(blueprint),
+                "recommended_x": blueprint.get("x_axis_column"),
+                "recommended_y": blueprint.get("y_axis_column"),
+                "recommended_chart": blueprint.get("recommended_chart")
             },
-            "decision_logic": f"Analyzed {len(columns)} attributes. Categorical dimension '{label_col}' mapped to '{chart_type}' chart with {len(datasets)} metric series.",
+            "decision_logic": f"Plotted '{resolved_x_col}' ({x_label}) on X-axis and '{primary_y}' ({y_label}) on Y-axis with '{final_chart_type}' chart ({'horizontal orientation' if is_horizontal else 'standard orientation'}). {spec['reasoning']}",
             "output": {
-                "chart_type": chart_type,
+                "chart_type": final_chart_type,
+                "horizontal": is_horizontal,
+                "x_axis_column": resolved_x_col,
+                "x_axis_label": x_label,
+                "y_axis_column": primary_y,
+                "y_axis_label": y_label,
+                "chart_title": chart_title,
                 "labels_count": len(labels),
-                "datasets": [d.get("label") for d in datasets],
-                "chart_title": spec.get("title")
+                "datasets_count": len(datasets)
             },
-            "handoff": "Interactive Chart.js specification prepared for client canvas rendering."
+            "handoff": f"Interactive Chart.js specification with X-axis '{x_label}' and Y-axis '{y_label}' handed off to client canvas renderer."
         }
         return spec, telemetry
     return spec
@@ -669,16 +960,22 @@ Respond in valid JSON format ONLY with these exact keys:
 def run_reporting_agent(user_query: str, record_history: bool = True) -> Dict[str, Any]:
     total_start = time.perf_counter()
 
-    # 1. Text-to-SQL
-    sql, stage1_trace = generate_sql_llm(user_query, return_telemetry=True)
+    # 1. Text-to-SQL & Visualization Intent
+    sql, stage1_trace, viz_blueprint = generate_sql_llm(user_query, return_telemetry=True)
 
     # 2. Execution & Healing
     exec_res = execute_sql_with_healing(sql, user_query, return_telemetry=True)
     stage2_trace = exec_res.get("stage_telemetry", {})
 
-    # 3. Viz Spec
+    # 3. Viz Spec Grounded in AI Blueprint and SQLite Dataset
     if exec_res["success"]:
-        viz_spec, stage3_trace = generate_visualization_spec(exec_res["columns"], exec_res["rows"], return_telemetry=True)
+        viz_spec, stage3_trace = generate_visualization_spec(
+            exec_res["columns"], 
+            exec_res["rows"], 
+            viz_blueprint=viz_blueprint,
+            user_query=user_query,
+            return_telemetry=True
+        )
     else:
         viz_spec = None
         stage3_trace = {

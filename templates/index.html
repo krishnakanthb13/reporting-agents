@@ -195,12 +195,19 @@
                 <!-- 2-Column Grid: Chart & Data/SQL -->
                 <div class="results-grid">
                     <div class="card">
-                        <div class="card-header">
+                        <div class="card-header" style="flex-wrap: wrap; gap: 8px;">
                             <div>
                                 <div class="card-title" id="chartCardTitle">Data Visualization</div>
-                                <div class="card-subtitle">Generated interactive representation</div>
+                                <div class="card-subtitle" id="chartCardSubtitle">Generated interactive representation</div>
                             </div>
-                            <span class="badge-pill" id="chartTypeBadge">CHART</span>
+                            <div style="display: flex; align-items: center; gap: 6px;">
+                                <div class="chart-type-switcher" id="chartTypeSwitcher" style="display: none;">
+                                    <button class="btn-chart-toggle active" id="btnChartBar" onclick="switchActiveChartType('bar')">Bar</button>
+                                    <button class="btn-chart-toggle" id="btnChartLine" onclick="switchActiveChartType('line')">Line</button>
+                                    <button class="btn-chart-toggle" id="btnChartDoughnut" onclick="switchActiveChartType('doughnut')">Doughnut</button>
+                                </div>
+                                <span class="badge-pill" id="chartTypeBadge">CHART</span>
+                            </div>
                         </div>
                         <div class="chart-container">
                             <canvas id="agentChart"></canvas>

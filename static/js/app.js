@@ -237,6 +237,11 @@
                 currentChartInstance.destroy();
                 currentChartInstance = null;
             }
+            activeVizData = null;
+            const chartSwitcher = document.getElementById('chartTypeSwitcher');
+            if (chartSwitcher) chartSwitcher.style.display = 'none';
+            const chartSub = document.getElementById('chartCardSubtitle');
+            if (chartSub) chartSub.textContent = 'Generated interactive representation';
 
             // 7. Clear previews, metrics, and SQL code
             lastFormattedSql = '';
@@ -357,35 +362,85 @@
             renderChart(data.viz);
         }
 
+        let activeVizData = null;
+
         function renderChart(viz) {
             const ctx = document.getElementById('agentChart').getContext('2d');
             if (currentChartInstance) currentChartInstance.destroy();
 
+            const switcher = document.getElementById('chartTypeSwitcher');
+
             if (!viz || !viz.labels || viz.labels.length === 0) {
                 document.getElementById('chartTypeBadge').innerText = 'NO DATA';
+                if (switcher) switcher.style.display = 'none';
                 return;
             }
 
-            document.getElementById('chartTypeBadge').innerText = viz.chart_type.toUpperCase();
+            activeVizData = JSON.parse(JSON.stringify(viz));
+            const currentChartType = viz.chart_type || 'bar';
+
+            // Show and update Chart Type Switcher
+            if (switcher) {
+                switcher.style.display = 'inline-flex';
+                ['bar', 'line', 'doughnut'].forEach(t => {
+                    const btn = document.getElementById(`btnChart${t.charAt(0).toUpperCase() + t.slice(1)}`);
+                    if (btn) btn.classList.toggle('active', currentChartType === t);
+                });
+            }
+
+            document.getElementById('chartTypeBadge').innerText = currentChartType.toUpperCase();
             document.getElementById('chartCardTitle').innerText = viz.title || 'Data Visualization';
+
+            const sub = document.getElementById('chartCardSubtitle');
+            if (sub) {
+                if (viz.x_axis_label && viz.y_axis_label) {
+                    sub.innerHTML = `<span style="color:var(--accent); font-weight:600;">X:</span> ${escapeHtml(viz.x_axis_label)} &bull; <span style="color:var(--emerald); font-weight:600;">Y:</span> ${escapeHtml(viz.y_axis_label)}`;
+                } else {
+                    sub.textContent = 'Generated interactive representation';
+                }
+            }
 
             const isDark = THEMES[currentThemeIndex].isDark;
             const tickColor = isDark ? '#94a3b8' : '#475569';
             const gridColor = isDark ? 'rgba(255,255,255,0.06)' : 'rgba(0,0,0,0.06)';
             const legendColor = isDark ? '#cbd5e1' : '#1e293b';
 
+            // Format datasets
+            let datasets = JSON.parse(JSON.stringify(viz.datasets || []));
+            if (currentChartType === 'doughnut') {
+                const colors = [
+                    '#3b82f6', '#10b981', '#f59e0b', '#ef4444', 
+                    '#8b5cf6', '#0ea5e9', '#ec4899', '#22c55e'
+                ];
+                datasets = datasets.slice(0, 1).map(ds => ({
+                    ...ds,
+                    backgroundColor: colors.slice(0, viz.labels.length),
+                    borderColor: isDark ? '#111827' : '#ffffff',
+                    borderWidth: 2
+                }));
+            } else if (currentChartType === 'line') {
+                datasets = datasets.map(ds => ({
+                    ...ds,
+                    fill: false,
+                    tension: 0.3
+                }));
+            }
+
+            const isHorizontal = !!viz.horizontal && currentChartType === 'bar';
+
             currentChartInstance = new Chart(ctx, {
-                type: viz.chart_type,
+                type: currentChartType,
                 data: {
                     labels: viz.labels,
-                    datasets: viz.datasets
+                    datasets: datasets
                 },
                 options: {
                     responsive: true,
                     maintainAspectRatio: false,
+                    indexAxis: isHorizontal ? 'y' : 'x',
                     plugins: {
                         legend: { 
-                            display: viz.chart_type === 'doughnut' || (viz.datasets && viz.datasets.length > 1),
+                            display: currentChartType === 'doughnut' || (datasets && datasets.length > 1),
                             labels: { color: legendColor, font: { family: 'Inter', size: 12 } } 
                         },
                         tooltip: {
@@ -397,18 +452,38 @@
                             padding: 10
                         }
                     },
-                    scales: viz.chart_type !== 'doughnut' ? {
+                    scales: currentChartType !== 'doughnut' ? {
                         x: { 
+                            title: {
+                                display: true,
+                                text: isHorizontal ? (viz.y_axis_label || 'Value') : (viz.x_axis_label || 'Category'),
+                                color: tickColor,
+                                font: { family: 'Inter', size: 11, weight: 600 }
+                            },
                             ticks: { color: tickColor, font: { family: 'Inter', size: 11 } }, 
                             grid: { color: gridColor } 
                         },
                         y: { 
+                            title: {
+                                display: true,
+                                text: isHorizontal ? (viz.x_axis_label || 'Category') : (viz.y_axis_label || 'Value'),
+                                color: tickColor,
+                                font: { family: 'Inter', size: 11, weight: 600 }
+                            },
                             ticks: { color: tickColor, font: { family: 'Inter', size: 11 } }, 
                             grid: { color: gridColor } 
                         }
                     } : {}
                 }
             });
+        }
+
+        function switchActiveChartType(newType) {
+            if (!activeVizData) return;
+            activeVizData.chart_type = newType;
+            activeVizData.horizontal = false;
+            renderChart(activeVizData);
+            showToast(`Switched chart representation to ${newType.toUpperCase()}`, 'info');
         }
 
         function copySqlCode() {
@@ -1432,6 +1507,34 @@
                 // Section: Structured Output Artifact per Stage
                 let outputArtifactHtml = '';
                 if (st.stage_number === 1 && st.output && st.output.generated_sql) {
+                    let blueprintHtml = '';
+                    if (st.output.visualization_blueprint) {
+                        const bp = st.output.visualization_blueprint;
+                        blueprintHtml = `
+                            <div class="obs-section" style="margin-top: 10px;">
+                                <div class="obs-field-label">
+                                    <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="18" y1="20" x2="18" y2="10"></line><line x1="12" y1="20" x2="12" y2="4"></line><line x1="6" y1="20" x2="6" y2="14"></line></svg>
+                                    AI Recommended Visualization Blueprint
+                                </div>
+                                <div class="obs-metrics-grid">
+                                    <div class="obs-metric-card">
+                                        <span class="obs-metric-lbl">Optimal Graph Type</span>
+                                        <span class="obs-metric-val" style="color:var(--accent); text-transform:uppercase;">${escapeHtml(bp.recommended_chart || 'BAR')}</span>
+                                    </div>
+                                    <div class="obs-metric-card">
+                                        <span class="obs-metric-lbl">X-Axis (Dimension)</span>
+                                        <span class="obs-metric-val" style="color:var(--accent);">${escapeHtml(bp.x_axis_label || bp.x_axis_column || 'Category')}</span>
+                                    </div>
+                                    <div class="obs-metric-card">
+                                        <span class="obs-metric-lbl">Y-Axis (Measure)</span>
+                                        <span class="obs-metric-val" style="color:var(--emerald);">${escapeHtml(bp.y_axis_label || bp.y_axis_column || 'Metric')}</span>
+                                    </div>
+                                </div>
+                                ${bp.reasoning ? `<div class="obs-sub-banner" style="margin-top:6px;"><strong>Selection Reasoning:</strong> ${escapeHtml(bp.reasoning)}</div>` : ''}
+                            </div>
+                        `;
+                    }
+
                     outputArtifactHtml = `
                         <div class="obs-section">
                             <div class="obs-section-header">
@@ -1446,6 +1549,7 @@
                             </div>
                             <pre class="obs-code-box">${formatAndHighlightSql(st.output.generated_sql)}</pre>
                         </div>
+                        ${blueprintHtml}
                     `;
                 } else if (st.stage_number === 2 && st.output) {
                     const rowCount = st.output.row_count || 0;
@@ -1486,13 +1590,14 @@
                 } else if (st.stage_number === 3 && st.output) {
                     const chartType = st.output.chart_type || 'none';
                     const chartTitle = st.output.chart_title || 'Visualization';
-                    const datasets = (st.output.datasets || []).join(', ') || 'N/A';
+                    const xLabel = st.output.x_axis_label || st.output.x_axis_column || 'Category';
+                    const yLabel = st.output.y_axis_label || st.output.y_axis_column || 'Value';
                     outputArtifactHtml = `
                         <div class="obs-section">
                             <div class="obs-section-header">
                                 <div class="obs-field-label">
                                     <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="18" y1="20" x2="18" y2="10"></line><line x1="12" y1="20" x2="12" y2="4"></line><line x1="6" y1="20" x2="6" y2="14"></line></svg>
-                                    Visualization Specification
+                                    Visualization Specification &amp; Grounded Axis Mapping
                                 </div>
                             </div>
                             <div class="obs-metrics-grid">
@@ -1501,15 +1606,19 @@
                                     <span class="obs-metric-val" style="color:var(--accent); text-transform:uppercase;">${chartType}</span>
                                 </div>
                                 <div class="obs-metric-card">
+                                    <span class="obs-metric-lbl">Horizontal (X) Axis</span>
+                                    <span class="obs-metric-val" style="color:var(--accent);">${escapeHtml(xLabel)}</span>
+                                </div>
+                                <div class="obs-metric-card">
+                                    <span class="obs-metric-lbl">Vertical (Y) Axis</span>
+                                    <span class="obs-metric-val" style="color:var(--emerald);">${escapeHtml(yLabel)}</span>
+                                </div>
+                                <div class="obs-metric-card">
                                     <span class="obs-metric-lbl">Chart Title</span>
                                     <span class="obs-metric-val">${escapeHtml(chartTitle)}</span>
                                 </div>
-                                <div class="obs-metric-card">
-                                    <span class="obs-metric-lbl">Rendered Metrics</span>
-                                    <span class="obs-metric-val">${escapeHtml(datasets)}</span>
-                                </div>
                             </div>
-                            ${st.decision_logic ? `<div class="obs-sub-banner" style="margin-top:4px;"><strong>Decision Heuristic:</strong> ${escapeHtml(st.decision_logic)}</div>` : ''}
+                            ${st.decision_logic ? `<div class="obs-sub-banner" style="margin-top:6px;"><strong>Specialist Grounding:</strong> ${escapeHtml(st.decision_logic)}</div>` : ''}
                         </div>
                     `;
                 } else if (st.stage_number === 4 && st.output) {

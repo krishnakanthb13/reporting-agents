@@ -137,6 +137,12 @@ Double-click `run.bat` or run in PowerShell / Command Prompt:
   * Insights card **Start New Question** button.
   * Keyboard shortcut **`Escape`**.
 
+### 2. How to Interact with Visualizations & Switch Chart Types
+* **AI-Grounded Axis Alignment**: The LLM determines the optimal chart type (`bar`, `line`, `doughnut`, `horizontalBar`), X-axis dimension, and Y-axis metric in the first run based on the business question.
+* **Explicit Axis Labels**: The chart canvas displays clear horizontal and vertical axis titles (e.g. *X: Customer Segment*, *Y: Total Spend ($)*) rather than unlabeled scales.
+* **On-the-Fly Chart Type Switcher**: Click the **Bar**, **Line**, or **Doughnut** buttons in the chart card header to seamlessly re-render the dataset into alternative representations without re-executing the database query.
+* **Horizontal Bar Layout**: Entities with long names (e.g. top customers, products) automatically render horizontally for optimal readability.
+
 ### 2. How to Verify API Presence & Connectivity
 * Look at the **API Status Pill** in the top navigation bar (`🟢 Gemini LLM Active` or `🟡 Mode: Offline Heuristics`).
 * Click the pill or navigate to the **System & API Status** tab.

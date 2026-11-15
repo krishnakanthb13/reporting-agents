@@ -199,7 +199,12 @@ The frontend is cleanly decoupled from Python backend logic into dedicated web a
 * **`static/js/app.js`**: Pure vanilla JavaScript Single Page Application controller handling active tabs, Chart.js lifecycle management, relational lineage chips, history import/export, and real-time diagnostics.
 
 ### 1. Natural Language Query Interface (`#tab-ask`)
-* **State Management**: Tracks input value, execution status, and active query results.
+* **State Management**: Tracks input value, execution status, active query results, and live Chart.js instance.
+* **AI-Grounded Visualization Engine**:
+  * **Stage 1 Dual Intent**: The LLM determines both the SQLite query and the `visualization` blueprint (recommended chart type, X-axis dimension column, Y-axis metric column, human-readable axis titles, and reasoning).
+  * **Stage 3 Axis Grounding & Validation**: `generate_visualization_spec()` profiles column data types (numeric, temporal, categorical, primary keys) to guarantee independent dimensions appear on the X-axis and quantitative measures appear on the Y-axis.
+  * **Interactive Chart Type Switcher**: Real-time pill buttons (`[Bar] [Line] [Doughnut]`) allow users to switch the active visualization representation on demand without re-querying the database.
+  * **Explicit Axis Scale Titles**: Configures Chart.js `scales.x.title` and `scales.y.title` for crystal-clear readability.
 * **In-Field Clear (`✕`)**: Instantly clears text input without losing results.
 * **Header Clear Workspace**: Resets input, hides results card, destroys Chart.js instance, and aborts in-flight requests.
 * **Request Cancellation**: Uses standard `AbortController` to cancel long-running HTTP fetches when the user clears or navigates away.

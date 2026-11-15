@@ -68,6 +68,13 @@ Business operators do not want raw SQL queries; they want **verified answers, vi
   * **Interactive Dual-Mode Inspection**: Supports focused Stage Tabs (for zero-distraction examination) and Waterfall Timeline view (for end-to-end flow).
   * **Deduplication Guardrails**: Enforces debounce protection and isolates diagnostic test probes to preserve an immaculate compliance audit log.
 
+### Principle 9: Grounded Visualization & Cognitive Axis Alignment
+* Traditional automated charting often makes critical visualization errors: blindly assigning whatever column appears first in a SELECT query to the X-axis, putting numeric measurements on category axes, plotting continuous trends with pie charts, or displaying unreadable 20-slice doughnuts.
+* ReportAgent solves this with a two-tiered grounded visualizer:
+  * **First-Run AI Intent**: In Stage 1, the LLM analyzes the business question to formulate a structured `visualization` blueprint declaring the optimal chart type, X-axis dimension, and Y-axis measure.
+  * **Programmatic Data Profiling & Guardrails**: Stage 3 evaluates the executed SQLite result set, cross-references column data types and cardinality, enforces independent entities on the horizontal axis and metrics on the vertical axis, sorts time series chronologically, and prevents visual clutter.
+  * **User Sovereignty**: Users retain interactive control through an on-the-fly chart switcher (`[Bar] [Line] [Doughnut]`), allowing immediate perspective shifts without query re-execution.
+
 ---
 
 ## 4. Target Audience & Primary Use Cases

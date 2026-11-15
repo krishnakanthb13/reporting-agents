@@ -199,8 +199,31 @@ reporting-agents/
 │   │   ├── bug_report.md
 │   │   └── feature_request.md
 │   └── pull_request_template.md
+│── api/                       # Modular FastAPI REST API domain routers
+│   ├── __init__.py            # Aggregated api_router
+│   ├── dashboard.py           # GET /api/dashboard KPI aggregations
+│   ├── datasets.py            # GET /api/datasets paginated tables & metadata
+│   ├── diagnostics.py         # Diagnostic health probes & pipeline testing
+│   ├── history.py             # Query audit history CRUD, JSON/CSV export & import
+│   ├── query.py               # POST /api/ask 4-stage pipeline execution
+│   └── schema.py              # GET /api/schema introspection & parent/child lineage
+│── core/                      # Application core configurations & security
+│   ├── __init__.py            # Public core module exports
+│   ├── config.py              # Path constants, environment, and DB provider
+│   └── security.py            # Security headers, key masking & favicon
 │── data/
 │   └── .gitkeep               # Database directory (reporting_agent.db auto-generated)
+│── docs/                      # Architectural specifications & ideation blueprints
+│   ├── architecture_blueprint.md # Detailed system architecture & blueprint
+│   └── seed_prompt.md         # Original project concept & seed specification
+│── static/                    # Dedicated frontend assets
+│   ├── css/
+│   │   └── styles.css         # Cyclic themes, layout, cards, adaptive scrollbars
+│   ├── js/
+│   │   └── app.js             # SPA client, Chart.js managers, lineage chips, diagnostics
+│   └── favicon.svg            # Standalone SVG favicon
+│── templates/                 # Semantic HTML templates
+│   └── index.html             # Single Page Application HTML markup
 │── .env.example               # Template environment configuration
 │── .gitignore                 # Standard git ignore definitions
 │── agent_pipeline.py          # 4-stage autonomous reporting agent pipeline
@@ -208,15 +231,13 @@ reporting-agents/
 │── CODE_DOCUMENTATION.md      # Deep architectural and module documentation
 │── CONTRIBUTING.md            # Guidelines for open source contributors
 │── DESIGN_PHILOSOPHY.md       # Problem definition, rationale, and tradeoffs
-│── ds.md                      # Detailed System Architecture & Execution Blueprint
 │── LICENSE                    # GNU General Public License v3.0
 │── README.md                  # Project overview and quick start guide
-│── requirements.txt           # Minimal lightweight dependencies
+│── requirements.txt           # Minimal lightweight dependencies (includes aiofiles)
 │── run.bat                    # Windows zero-click launcher
 │── SECURITY.md                # Vulnerability disclosure policy
 │── seed_data.py               # Deterministic synthetic database seeder
-│── seed_prompt.md             # Original seed concept
-└── server.py                  # FastAPI application & SPA interface
+└── server.py                  # Streamlined FastAPI application entry point (<70 lines)
 ```
 
 ---

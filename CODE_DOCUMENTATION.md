@@ -10,17 +10,44 @@ This document provides a comprehensive technical guide to the codebase, componen
 
 ```
 reporting-agents/
+│── .github/
+│   ├── ISSUE_TEMPLATE/
+│   │   ├── bug_report.md
+│   │   └── feature_request.md
+│   └── pull_request_template.md
+│── api/                           # Modular FastAPI REST API domain routers
+│   ├── __init__.py                # Aggregated api_router
+│   ├── dashboard.py               # GET /api/dashboard KPI aggregations
+│   ├── datasets.py                # GET /api/datasets paginated tables & metadata
+│   ├── diagnostics.py             # Diagnostic health probes & pipeline testing
+│   ├── history.py                 # Query audit history CRUD, JSON/CSV export & import
+│   ├── query.py                   # POST /api/ask 4-stage pipeline execution
+│   └── schema.py                  # GET /api/schema introspection & parent/child lineage
+│── core/                          # Application core configurations & security
+│   ├── __init__.py                # Public core module exports
+│   ├── config.py                  # Path constants, environment, and DB provider
+│   └── security.py                # Security headers, key masking & favicon
 │── data/
 │   ├── .gitkeep                   # Tracks the directory in Git
 │   └── reporting_agent.db         # Local SQLite database (auto-seeded)
+│── docs/                          # Architectural specifications & ideation blueprints
+│   ├── architecture_blueprint.md  # Detailed system architecture & blueprint
+│   └── seed_prompt.md             # Original project concept & seed specification
+│── static/                        # Dedicated frontend assets
+│   ├── css/
+│   │   └── styles.css             # Cyclic themes, layout, cards, adaptive scrollbars
+│   ├── js/
+│   │   └── app.js                 # SPA client, Chart.js managers, lineage chips, diagnostics
+│   └── favicon.svg                # Standalone SVG favicon
+│── templates/                     # Semantic HTML templates
+│   └── index.html                 # Single Page Application HTML markup
 │── .env.example                   # Baseline environment variables template
 │── .gitignore                     # Repository ignore rules
 │── agent_pipeline.py              # 4-stage pipeline: SQL synthesis, healing, viz, insights
 │── seed_data.py                   # Standard-library SQLite database seeder
-│── server.py                      # FastAPI web server, REST API, and SPA frontend
+│── server.py                      # Streamlined FastAPI application entry point (<70 lines)
 │── run.bat                        # Windows pre-flight and launch script
-│── requirements.txt               # Application dependencies
-│── ds.md                          # Initial system design and execution blueprint
+│── requirements.txt               # Application dependencies (FastAPI, Uvicorn, Aiofiles)
 │── LICENSE                        # GNU General Public License v3.0
 │── README.md                      # Public project documentation
 │── CONTRIBUTING.md                # Contributor guide and PR process
@@ -33,30 +60,109 @@ reporting-agents/
 
 ## 2. High-Level Architecture
 
-ReportAgent is structured as a decoupled, event-driven intelligence system combining an autonomous analytical pipeline with an interactive browser interface:
+ReportAgent is structured as a decoupled, event-driven intelligence system combining a modular FastAPI backend, an autonomous 4-stage analytical pipeline, and a dedicated static browser interface:
 
 ```mermaid
 graph TD
-    Client["Browser SPA Client<br/>(6 Viewers + Theme Engine)"]
-    API["FastAPI REST Server<br/>(server.py)"]
+    Client["Browser SPA Client<br/>(templates/index.html + static/)"]
+    Server["FastAPI Application<br/>(server.py)"]
+    Core["Core Config & Security<br/>(core/config.py, core/security.py)"]
+    Router["API Router Aggregator<br/>(api/__init__.py)"]
+    SubRouters["Domain API Routers<br/>(query, datasets, schema, dashboard, history, diagnostics)"]
     Pipeline["4-Stage Agent Pipeline<br/>(agent_pipeline.py)"]
     DB[(SQLite Storage<br/>data/reporting_agent.db)]
     Gemini["Google Gemini API<br/>(Optional via google-genai)"]
 
-    Client -->|HTTP GET/POST/DELETE| API
-    API -->|Direct Queries / Schema Pragma| DB
-    API -->|run_reporting_agent| Pipeline
-    API -->|Live Probes / Verification| Gemini
+    Client -->|HTTP GET / & Static Assets| Server
+    Client -->|REST API Requests /api/*| Server
+    Server --> Core
+    Server --> Router
+    Router --> SubRouters
+    SubRouters -->|Direct Queries / PRAGMA| DB
+    SubRouters -->|run_reporting_agent| Pipeline
+    SubRouters -->|Live Diagnostics / Ping| Gemini
     Pipeline -->|Prompt + Schema RAG| Gemini
     Pipeline -->|Execute SELECT Queries| DB
     Pipeline -->|Audit Logging| DB
-    Pipeline -->|Unified Intelligence Payload| API
-    API -->|JSON Response| Client
+    Pipeline -->|Unified Intelligence Payload| SubRouters
+    SubRouters -->|JSON Response| Client
 ```
 
 ---
 
 ## 3. Core Modules & Function Reference
+
+### `server.py`
+The lightweight application entry point (<70 lines). It instantiates the FastAPI application, mounts static assets, serves the Single Page Application (`templates/index.html`), mounts the aggregated `api_router`, and applies security headers via middleware.
+
+| Component | Responsibility |
+| :--- | :--- |
+| `FastAPI(...)` | Initializes the ASGI app with metadata and title. |
+| `StaticFiles(directory=STATIC_DIR)` | Mounts `/static` for CSS, JS, and image assets. |
+| `@app.middleware("http")` | Applies strict defense-in-depth security headers to every response via `apply_security_headers()`. |
+| `@app.get("/")` | Serves `templates/index.html` as the SPA frontend. |
+| `@app.get("/favicon.ico")` | Returns SVG favicon with `image/svg+xml` content-type. |
+| `app.include_router(api_router)` | Mounts all modular API domain routes under `/api`. |
+
+---
+
+### `core/` Package (Configuration & Security)
+
+#### `core/config.py`
+Centralized application configuration, path resolution, environment loading, and thread-safe database connections.
+
+| Symbol | Signature / Type | Description |
+| :--- | :--- | :--- |
+| `BASE_DIR`, `DATA_DIR` | `Path` | Absolute paths to root and `data/` directory. |
+| `TEMPLATES_DIR`, `STATIC_DIR` | `Path` | Absolute paths to HTML templates and static web assets. |
+| `DB_PATH` | `Path` | Path to `reporting_agent.db`. |
+| `HOST`, `PORT` | `str`, `int` | Network host (`127.0.0.1`) and listening port (`8096`). |
+| `GEMINI_API_KEY`, `LLM_MODEL` | `Optional[str]`, `str` | Gemini API credentials and model name (`gemini-2.5-flash`). |
+| `get_db()` | `() -> sqlite3.Connection` | Provides an SQLite connection with `sqlite3.Row` factory. |
+
+#### `core/security.py`
+Defensive HTTP headers, Safe Credentials Protocol implementations, and favicon definitions.
+
+| Function / Symbol | Signature / Type | Description |
+| :--- | :--- | :--- |
+| `apply_security_headers` | `(response: Response) -> Response` | Injects 5 defense-in-depth headers (`X-Content-Type-Options`, `X-Frame-Options`, `X-XSS-Protection`, `Referrer-Policy`, and strict `Content-Security-Policy`). |
+| `mask_api_key` | `(key: Optional[str]) -> str` | Masks API secrets (`AQ.A...Pecg`) to prevent token leakage in UI or logs. |
+| `FAVICON_SVG` | `str` | Vector SVG string of the ReportAgent brand icon. |
+
+---
+
+### `api/` Package (Domain REST Routers)
+
+All endpoints are organized into modular, single-responsibility routers aggregated into `api_router` (`api/__init__.py`):
+
+| Router Module | Mount Prefix | Endpoints Exposed | Domain Responsibility |
+| :--- | :--- | :--- | :--- |
+| `api/query.py` | `/api` | `POST /api/ask` | Validates input query length (max 2,000 chars) and invokes the 4-stage reporting pipeline. |
+| `api/datasets.py` | `/api` | `GET /api/datasets` | Table whitelist validation, bounds-checked pagination (`limit` 1–500, `offset` $\ge 0$), column types, and PK/FK metadata. |
+| `api/schema.py` | `/api` | `GET /api/schema` | SQLite PRAGMA table introspection, foreign key mapping, and bidirectional child/parent lineage generation (`referenced_by`). |
+| `api/dashboard.py` | `/api` | `GET /api/dashboard` | Aggregates business KPIs (revenue, customers, active rate, CSAT) and category distributions. |
+| `api/history.py` | `/api` | `GET /api/history`<br/>`GET /api/history/{id}`<br/>`GET /api/history/export`<br/>`POST /api/history/import`<br/>`DELETE /api/history` | Query audit trail retrieval, per-run inspections, JSON/CSV exports, batch-capped imports ($\le 500$ records), and table truncation. |
+| `api/diagnostics.py` | `/api` | `GET /api/diagnostics`<br/>`POST /api/diagnostics/test-llm`<br/>`POST /api/diagnostics/test-pipeline` | System health inspection, live Gemini latency ping / heuristic fallback verification, and end-to-end 4-stage pipeline audits. |
+
+#### Aggregated REST Endpoints Reference
+
+| Endpoint | Method | Input | Output | Router Module | Description |
+| :--- | :--- | :--- | :--- | :--- | :--- |
+| `/` | `GET` | None | `HTMLResponse` | `server.py` | Delivers the Single Page Application interface. |
+| `/api/ask` | `POST` | `QueryRequest(query: str)` | `JSONResponse` | `api/query.py` | Executes the 4-stage reporting pipeline for a natural language question. |
+| `/api/datasets` | `GET` | `table, limit, offset` | `JSONResponse` | `api/datasets.py` | Returns paginated table rows, precomputed row counts, and column metadata (PK/FK flags). |
+| `/api/schema` | `GET` | None | `JSONResponse` | `api/schema.py` | Introspects table structures, primary keys, outgoing foreign keys, and computed incoming child references (`referenced_by`). |
+| `/api/dashboard` | `GET` | None | `JSONResponse` | `api/dashboard.py` | Aggregates business KPIs (revenue, customers, active rate, CSAT) and category distributions. |
+| `/api/history` | `GET` | `limit` (default 100) | `JSONResponse` | `api/history.py` | Retrieves recent query runs from `query_history` in descending chronological order. |
+| `/api/history/{id}` | `GET` | `history_id: int` | `JSONResponse` | `api/history.py` | Retrieves detailed metrics for an individual query run. |
+| `/api/history/export` | `GET` | `format: str` (`json` or `csv`) | `JSONResponse` / `Response` | `api/history.py` | Exports all query history runs as a structured JSON bundle with metadata or as CSV. |
+| `/api/history/import` | `POST` | `JSON body` | `JSONResponse` | `api/history.py` | Validates and imports history runs (supporting bundles or arrays) into SQLite. |
+| `/api/history` | `DELETE` | None | `JSONResponse` | `api/history.py` | Truncates all records from the `query_history` audit table. |
+| `/api/diagnostics` | `GET` | None | `JSONResponse` | `api/diagnostics.py` | Returns system health, SQLite file size, table counts, integrity status, and masked credentials. |
+| `/api/diagnostics/test-llm` | `POST` | None | `JSONResponse` | `api/diagnostics.py` | Sends a live test ping to Google Gemini (or verifies offline engine) and measures latency. |
+| `/api/diagnostics/test-pipeline`| `POST` | None | `JSONResponse` | `api/diagnostics.py` | Audits all 4 reporting stages against a standardized query, verifying end-to-end functionality. |
+
+---
 
 ### `agent_pipeline.py`
 The orchestration engine responsible for processing natural language questions into validated data products through a closed loop.
@@ -73,33 +179,6 @@ The orchestration engine responsible for processing natural language questions i
 
 ---
 
-### `server.py`
-FastAPI backend server that serves the Single Page Application (SPA), exposes data APIs, manages query history export/import, and provides system diagnostic probes.
-
-#### Helper Utilities
-* `mask_api_key(key: Optional[str]) -> str`: Implements the Safe Credentials Protocol, returning masked tokens (e.g. `AQ.A...Pecg`) or `"Not Configured"`. Raw keys are never serialized to the frontend or logs.
-* `get_db() -> sqlite3.Connection`: Returns a thread-safe connection to `data/reporting_agent.db`.
-
-#### REST Endpoints Reference
-
-| Endpoint | Method | Input | Output | Description |
-| :--- | :--- | :--- | :--- | :--- |
-| `/` | `GET` | None | `HTMLResponse` | Delivers the complete 6-viewer Single Page Application. |
-| `/api/ask` | `POST` | `QueryRequest(query: str)` | `JSONResponse` | Executes the 4-stage reporting pipeline for a natural language question. |
-| `/api/datasets` | `GET` | `table, limit, offset` | `JSONResponse` | Returns paginated table rows, precomputed row counts, and column metadata (PK/FK flags). |
-| `/api/schema` | `GET` | None | `JSONResponse` | Introspects table structures, primary keys, outgoing foreign keys, and computed incoming child references (`referenced_by`). |
-| `/api/dashboard` | `GET` | None | `JSONResponse` | Aggregates business KPIs (revenue, customers, active rate, CSAT) and category distributions. |
-| `/api/history` | `GET` | `limit` (default 100) | `JSONResponse` | Retrieves recent query runs from `query_history` in descending chronological order. |
-| `/api/history/{id}` | `GET` | `history_id: int` | `JSONResponse` | Retrieves detailed metrics for an individual query run. |
-| `/api/history/export` | `GET` | `format: str` (`json` or `csv`) | `JSONResponse` / `Response` | Exports all query history runs as a structured JSON bundle with metadata or as CSV. |
-| `/api/history/import` | `POST` | `JSON body` | `JSONResponse` | Validates and imports history runs (supporting bundles or arrays) into SQLite. |
-| `/api/history` | `DELETE` | None | `JSONResponse` | Truncates all records from the `query_history` audit table. |
-| `/api/diagnostics` | `GET` | None | `JSONResponse` | Returns system health, SQLite file size, table counts, integrity status, and masked credentials. |
-| `/api/diagnostics/test-llm` | `POST` | None | `JSONResponse` | Sends a live test ping to Google Gemini (or verifies offline engine) and measures latency. |
-| `/api/diagnostics/test-pipeline`| `POST` | None | `JSONResponse` | Audits all 4 reporting stages against a standardized query, verifying end-to-end functionality. |
-
----
-
 ### `seed_data.py`
 Deterministic synthetic data generator using Python's standard library.
 
@@ -112,9 +191,12 @@ Deterministic synthetic data generator using Python's standard library.
 
 ---
 
-## 4. Frontend Architecture & Subsystems (`server.py`)
+## 4. Frontend Architecture & Subsystems (`templates/` & `static/`)
 
-The browser interface is implemented as a dependency-free, high-performance Single Page Application (SPA) with 6 dedicated modules:
+The frontend is cleanly decoupled from Python backend logic into dedicated web assets:
+* **`templates/index.html`**: Pure semantic HTML structure featuring 6 integrated viewers, accessibility tags, SVG icons, and zero inline CSS or JS scripts.
+* **`static/css/styles.css`**: Complete design system with CSS custom properties (`--bg-primary`, `--accent`, etc.), 4 cyclic themes, adaptive custom scrollbars, data-dense cards, responsive grids, and typography.
+* **`static/js/app.js`**: Pure vanilla JavaScript Single Page Application controller handling active tabs, Chart.js lifecycle management, relational lineage chips, history import/export, and real-time diagnostics.
 
 ### 1. Natural Language Query Interface (`#tab-ask`)
 * **State Management**: Tracks input value, execution status, and active query results.
@@ -318,6 +400,7 @@ CREATE TABLE query_history (
 * **`uvicorn>=0.28.0`**: Production-ready ASGI web server.
 * **`pydantic>=2.0.0`**: Type enforcement and request model parsing.
 * **`python-dotenv>=1.0.0`**: Configuration loading from `.env`.
+* **`aiofiles>=23.0.0`**: Asynchronous file handling required for FastAPI static asset streaming.
 
 ### Optional & Standard Library
 * **`sqlite3`**: Zero-configuration embedded SQL database (standard library).

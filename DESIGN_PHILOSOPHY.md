@@ -52,6 +52,14 @@ Business operators do not want raw SQL queries; they want **verified answers, vi
 * Professional analytical tools must avoid wasteful consumer-app whitespace.
 * ReportAgent emphasizes data density: clickable table button pills with upfront row counts, rich column headers with PK/FK tags, bidirectional relational lineage chips, frictionless clear controls (`✕`, `Esc`, `AbortController`), and 4 cyclic light and dark themes tailored to executive comfort.
 
+### Principle 7: Clean Compartmentalization & Modular Maintainability
+* Rapid prototyping often births a single monolithic file where HTML, CSS, JavaScript, database helpers, security headers, and API endpoints coalesce into several thousand lines.
+* While acceptable for an initial spike, maintainable software requires strict separation of concerns:
+  * **Core Foundations (`core/`)**: Dedicated to configuration, path invariants, environment resolution, and security middleware.
+  * **Domain Routers (`api/`)**: Each functional capability (`query`, `datasets`, `schema`, `dashboard`, `history`, `diagnostics`) resides in an isolated router with its own validation and error handling.
+  * **Presentation Separation (`templates/` & `static/`)**: Semantic HTML templates, CSS style systems, and client-side JavaScript controllers are decoupled from Python execution strings, enabling standard linting, asset caching, and intuitive developer extension.
+  * **Slim Entry Point (`server.py`)**: The application runner remains concise (<70 lines), serving purely as an assembly and mounting hub.
+
 ---
 
 ## 4. Target Audience & Primary Use Cases
@@ -70,6 +78,7 @@ Business operators do not want raw SQL queries; they want **verified answers, vi
 | Decision | Chosen Path | Trade-off Accepted |
 | :--- | :--- | :--- |
 | **Storage Engine** | Embedded SQLite | High portability and zero setup; not suited for multi-terabyte distributed analytical queries (easily swappable to DuckDB or PostgreSQL). |
+| **Code Structure** | Modular Layered Packages (`core/`, `api/`, `static/`, `templates/`) | Multiple smaller files instead of one giant script; vastly superior readability, maintainability, and testability. |
 | **Frontend Framework** | Vanilla JS + Chart.js SPA via FastAPI | Zero build steps (no `npm run build`), instant startup; less component reusability than full React/Next.js. |
 | **Agent Topology** | Deterministic Linear 4-Stage Chain | Highly predictable latency (30–80ms locally); less open-ended exploration than unbounded multi-agent swarms. |
 | **History Portability** | JSON & CSV Bundles | Lightweight, universally importable across instances; requires manual file transfer rather than centralized cloud syncing. |

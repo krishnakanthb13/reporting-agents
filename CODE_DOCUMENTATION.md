@@ -2,6 +2,8 @@
 
 This document provides a comprehensive technical guide to the codebase, component architecture, data flow, API endpoints, and runtime mechanics of the **ReportAgent** framework.
 
+> **Made by &bull; Developed by Krishna Kanth B, along with Gemini AI.**
+
 ---
 
 ## 1. File & Directory Structure

@@ -1,5 +1,7 @@
 # Design Philosophy: ReportAgent
 
+> **Made by &bull; Developed by Krishna Kanth B, along with Gemini AI.**
+
 ## 1. The Core Problem
 
 Traditional business intelligence (BI) suffers from a fundamental paradox:

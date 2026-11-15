@@ -6,7 +6,9 @@
 [![SQLite](https://img.shields.io/badge/Database-SQLite3-003B57.svg)](https://www.sqlite.org/)
 
 > **Autonomous Reporting & Business Intelligence Framework (POC)**  
-> Transform plain-English business questions into audited SQL queries, automated data extracts, interactive visualizations, and executive decision summaries.
+> Transform plain-English business questions into audited SQL queries, automated data extracts, interactive visualizations, and executive decision summaries.  
+>  
+> *Made by &bull; Developed by **Krishna Kanth B**, along with **Gemini AI**.*
 
 ---
 
@@ -231,8 +233,9 @@ For security vulnerabilities and responsible disclosure guidelines, please revie
 
 ---
 
-## 📄 License
+## 📄 License & Attribution
 
 This project is licensed under the **GNU General Public License v3.0** (GPLv3). See [LICENSE](LICENSE) for details.
 
+Made by &bull; Developed by **Krishna Kanth B**, along with **Gemini AI**.  
 Copyright (C) 2026 Krishna Kanth B.

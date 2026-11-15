@@ -232,9 +232,9 @@
                             <div>
                                 <div class="card-title" style="font-size:14px;">Data Extract (<span id="rowCountPreview">0</span> rows)</div>
                             </div>
-                            <button class="btn-secondary" onclick="exportPreviewToCSV()">
-                                <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path><polyline points="7 10 12 15 17 10"></polyline><line x1="12" y1="15" x2="12" y2="3"></line></svg>
-                                Export CSV
+                            <button class="btn-secondary" onclick="exportPreviewToCSV()" title="Export query result extract as CSV">
+                                <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path><polyline points="7 10 12 15 17 10"></polyline><line x1="12" y1="15" x2="12" y2="3"></line></svg>
+                                <span>Export CSV</span>
                             </button>
                         </div>
 
@@ -257,11 +257,11 @@
                         <div class="card-title">Data Sets Explorer</div>
                         <div class="card-subtitle">Click a table button to switch views, inspect column types, and filter records</div>
                     </div>
-                    <div style="display:flex; gap:10px;">
+                    <div style="display:flex; gap:10px; align-items:center;">
                         <input type="text" id="datasetSearchFilter" class="custom-filter" placeholder="Search in table..." onkeyup="filterDatasetRows()">
-                        <button class="btn-secondary" onclick="exportCurrentTableToCSV()">
-                            <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path><polyline points="7 10 12 15 17 10"></polyline><line x1="12" y1="15" x2="12" y2="3"></line></svg>
-                            Export CSV
+                        <button class="btn-secondary" onclick="exportCurrentTableToCSV()" title="Export visible table records as CSV">
+                            <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path><polyline points="7 10 12 15 17 10"></polyline><line x1="12" y1="15" x2="12" y2="3"></line></svg>
+                            <span>Export CSV</span>
                         </button>
                     </div>
                 </div>
@@ -311,9 +311,9 @@
                         <div class="card-title">Database Schema & Relational Lineage</div>
                         <div class="card-subtitle">Detailed entity definitions, primary keys, and parent & child linked connections</div>
                     </div>
-                    <button class="btn-secondary" onclick="loadSchema()">
-                        <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor"><polyline points="23 4 23 10 17 10"></polyline><polyline points="1 20 1 14 7 14"></polyline><path d="M3.51 9a9 9 0 0 1 14.85-3.36L23 10M1 14l4.64 4.36A9 9 0 0 0 20.49 15"></path></svg>
-                        Refresh Lineage
+                    <button class="btn-secondary" onclick="loadSchema()" title="Refresh database schema and relational lineage">
+                        <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="23 4 23 10 17 10"></polyline><polyline points="1 20 1 14 7 14"></polyline><path d="M3.51 9a9 9 0 0 1 14.85-3.36L23 10M1 14l4.64 4.36A9 9 0 0 0 20.49 15"></path></svg>
+                        <span>Refresh Lineage</span>
                     </button>
                 </div>
                 <div id="schemaContainer"></div>
@@ -391,24 +391,24 @@
                         <!-- Hidden file input for import -->
                         <input type="file" id="historyFileInput" accept=".json,application/json" style="display:none;" onchange="handleHistoryFileImport(event)">
                         
-                        <button class="btn-primary" onclick="exportHistoryJSON()" title="Download entire history as structured JSON bundle">
-                            <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path><polyline points="7 10 12 15 17 10"></polyline><line x1="12" y1="15" x2="12" y2="3"></line></svg>
+                        <button class="btn-secondary" onclick="exportHistoryJSON()" title="Download entire history as structured JSON bundle">
+                            <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path><polyline points="7 10 12 15 17 10"></polyline><line x1="12" y1="15" x2="12" y2="3"></line></svg>
                             <span>Download JSON</span>
                         </button>
                         <button class="btn-secondary" onclick="exportHistoryCSV()" title="Download entire history as CSV">
-                            <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path><polyline points="7 10 12 15 17 10"></polyline><line x1="12" y1="15" x2="12" y2="3"></line></svg>
+                            <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path><polyline points="7 10 12 15 17 10"></polyline><line x1="12" y1="15" x2="12" y2="3"></line></svg>
                             <span>Download CSV</span>
                         </button>
                         <button class="btn-secondary" onclick="triggerImportHistory()" title="Import history JSON file exported from this or another instance">
-                            <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path><polyline points="17 8 12 3 7 8"></polyline><line x1="12" y1="3" x2="12" y2="15"></line></svg>
+                            <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path><polyline points="17 8 12 3 7 8"></polyline><line x1="12" y1="3" x2="12" y2="15"></line></svg>
                             <span>Import JSON</span>
                         </button>
                         <button class="btn-secondary" onclick="clearAllHistory()" title="Clear all history entries">
-                            <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor"><polyline points="3 6 5 6 21 6"></polyline><path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"></path></svg>
+                            <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="3 6 5 6 21 6"></polyline><path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"></path></svg>
                             <span>Clear</span>
                         </button>
                         <button class="btn-secondary" onclick="loadHistory()" title="Refresh query history">
-                            <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor"><polyline points="23 4 23 10 17 10"></polyline><polyline points="1 20 1 14 7 14"></polyline><path d="M3.51 9a9 9 0 0 1 14.85-3.36L23 10M1 14l4.64 4.36A9 9 0 0 0 20.49 15"></path></svg>
+                            <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="23 4 23 10 17 10"></polyline><polyline points="1 20 1 14 7 14"></polyline><path d="M3.51 9a9 9 0 0 1 14.85-3.36L23 10M1 14l4.64 4.36A9 9 0 0 0 20.49 15"></path></svg>
                             <span>Refresh</span>
                         </button>
                     </div>
@@ -445,17 +445,17 @@
                         </div>
                         <div class="card-subtitle">Verify Google Gemini LLM API status, test connectivity latency, inspect SQLite integrity, and run end-to-end pipeline audits</div>
                     </div>
-                    <div style="display:flex; gap:10px; flex-wrap:wrap;">
-                        <button class="btn-primary" onclick="testLlmApi()" id="btnTestLlm">
-                            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2"></polygon></svg>
+                    <div style="display:flex; gap:10px; flex-wrap:wrap; align-items:center;">
+                        <button class="btn-secondary" onclick="testLlmApi()" id="btnTestLlm" title="Ping Gemini API and measure round-trip latency">
+                            <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2"></polygon></svg>
                             <span>Ping & Verify API</span>
                         </button>
-                        <button class="btn-secondary" onclick="testPipelineHealth()" id="btnTestPipeline">
-                            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="9 11 12 14 22 4"></polyline><path d="M21 12v7a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11"></path></svg>
+                        <button class="btn-secondary" onclick="testPipelineHealth()" id="btnTestPipeline" title="Execute automated 4-stage pipeline audit">
+                            <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="9 11 12 14 22 4"></polyline><path d="M21 12v7a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11"></path></svg>
                             <span>Test 4-Stage Pipeline</span>
                         </button>
-                        <button class="btn-secondary" onclick="loadDiagnostics()">
-                            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="23 4 23 10 17 10"></polyline><polyline points="1 20 1 14 7 14"></polyline><path d="M3.51 9a9 9 0 0 1 14.85-3.36L23 10M1 14l4.64 4.36A9 9 0 0 0 20.49 15"></path></svg>
+                        <button class="btn-secondary" onclick="loadDiagnostics()" title="Refresh database, system, and API metrics">
+                            <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="23 4 23 10 17 10"></polyline><polyline points="1 20 1 14 7 14"></polyline><path d="M3.51 9a9 9 0 0 1 14.85-3.36L23 10M1 14l4.64 4.36A9 9 0 0 0 20.49 15"></path></svg>
                             <span>Refresh Status</span>
                         </button>
                     </div>
@@ -494,8 +494,8 @@
                                 <span class="diag-val font-mono" id="diagLlmLatency">--</span>
                             </div>
                         </div>
-                        <button class="btn-secondary" style="margin-top:14px; width:100%; justify-content:center;" onclick="testLlmApi()">
-                            <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor"><polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2"></polygon></svg>
+                        <button class="btn-secondary btn-card-action" onclick="testLlmApi()" title="Run immediate probe to LLM endpoint">
+                            <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2"></polygon></svg>
                             <span>Run Instant API Probe</span>
                         </button>
                     </div>
@@ -531,8 +531,8 @@
                                 <span class="diag-val font-mono"><span id="diagCntOrd">0</span> / <span id="diagCntTick">0</span></span>
                             </div>
                         </div>
-                        <button class="btn-secondary" style="margin-top:14px; width:100%; justify-content:center;" onclick="loadDiagnostics()">
-                            <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor"><circle cx="12" cy="12" r="10"></circle><polyline points="12 6 12 12 14 14"></polyline></svg>
+                        <button class="btn-secondary btn-card-action" onclick="loadDiagnostics()" title="Inspect database size, tables, and quick check">
+                            <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="10"></circle><polyline points="12 6 12 12 14 14"></polyline></svg>
                             <span>Verify Database State</span>
                         </button>
                     </div>
@@ -572,8 +572,8 @@
                                 <span class="diag-val font-mono" id="diagTimestamp">--</span>
                             </div>
                         </div>
-                        <button class="btn-secondary" style="margin-top:14px; width:100%; justify-content:center;" onclick="testPipelineHealth()">
-                            <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor"><polyline points="9 11 12 14 22 4"></polyline><path d="M21 12v7a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11"></path></svg>
+                        <button class="btn-secondary btn-card-action" onclick="testPipelineHealth()" title="Run automated diagnostic on all 4 pipeline stages">
+                            <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="9 11 12 14 22 4"></polyline><path d="M21 12v7a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11"></path></svg>
                             <span>Audit 4 Stages</span>
                         </button>
                     </div>
@@ -592,11 +592,11 @@
                     </div>
                     <div style="display:flex; gap:8px;">
                         <button class="btn-secondary" onclick="copyConsoleLogs()" title="Copy entire console log to clipboard">
-                            <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor"><rect x="9" y="9" width="13" height="13" rx="2" ry="2"></rect><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"></path></svg>
+                            <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="9" y="9" width="13" height="13" rx="2" ry="2"></rect><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"></path></svg>
                             <span id="copyConsoleBtnText">Copy Logs</span>
                         </button>
                         <button class="btn-secondary" onclick="clearConsoleLogs()" title="Clear console output">
-                            <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor"><polyline points="3 6 5 6 21 6"></polyline><path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"></path></svg>
+                            <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="3 6 5 6 21 6"></polyline><path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"></path></svg>
                             <span>Clear</span>
                         </button>
                     </div>

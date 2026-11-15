@@ -394,15 +394,18 @@
 
         function renderTableButtons(tables, tableCounts, activeTable) {
             const container = document.getElementById('tableNavButtonGroup');
+            if (!container) return;
             container.innerHTML = '';
 
             tables.forEach(tbl => {
                 const count = tableCounts[tbl] || 0;
                 const btn = document.createElement('button');
+                btn.type = 'button';
                 btn.className = `table-nav-btn ${tbl === activeTable ? 'active' : ''}`;
                 btn.onclick = () => loadDataset(tbl);
                 btn.innerHTML = `
-                    <span>📊 ${tbl}</span>
+                    <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" style="flex-shrink:0;"><rect x="3" y="3" width="18" height="18" rx="2" ry="2"></rect><line x1="3" y1="9" x2="21" y2="9"></line><line x1="3" y1="15" x2="21" y2="15"></line><line x1="9" y1="3" x2="9" y2="21"></line></svg>
+                    <span>${tbl}</span>
                     <span class="table-badge-count">${Number(count).toLocaleString()} rows</span>
                 `;
                 container.appendChild(btn);
@@ -732,13 +735,14 @@
                         <td style="max-width:280px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; color:var(--text-secondary); font-size:12px;">${escapeHtml(h.summary_insights || '')}</td>
                         <td style="color:var(--text-muted); font-size:11px;">${h.created_at}</td>
                         <td>
-                            <div style="display:flex; gap:6px;">
-                                <button class="btn-secondary" style="padding:4px 8px; font-size:11px;" onclick="reRunQuery('${escapeJs(h.user_query)}')" title="Re-run this question in Ask Question">
-                                    Run
+                            <div style="display:flex; gap:6px; align-items:center;">
+                                <button class="btn-table-action" onclick="reRunQuery('${escapeJs(h.user_query)}')" title="Re-run this question in Ask Question">
+                                    <svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polygon points="5 3 19 12 5 21 5 3"></polygon></svg>
+                                    <span>Run</span>
                                 </button>
-                                <button class="btn-secondary" style="padding:4px 8px; font-size:11px;" onclick="downloadSingleRunJSON(${h.history_id})" title="Download this run as JSON">
-                                    <svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path><polyline points="7 10 12 15 17 10"></polyline><line x1="12" y1="15" x2="12" y2="3"></line></svg>
-                                    JSON
+                                <button class="btn-table-action" onclick="downloadSingleRunJSON(${h.history_id})" title="Download this query run as JSON">
+                                    <svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path><polyline points="7 10 12 15 17 10"></polyline><line x1="12" y1="15" x2="12" y2="3"></line></svg>
+                                    <span>JSON</span>
                                 </button>
                             </div>
                         </td>

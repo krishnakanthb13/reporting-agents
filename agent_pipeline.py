@@ -7,21 +7,36 @@ The 4-stage reporting agent pipeline:
   Stage 4: Executive Decision & Insights Synthesizer
 """
 
-import os
 import re
 import time
 import sqlite3
 import json
-from pathlib import Path
-from typing import Dict, Any, List, Optional, Tuple
+from typing import Dict, Any, List, Optional
 import datetime
 import sqlparse
-from dotenv import load_dotenv
 
-load_dotenv()
+import core.config as app_config
 
-DB_PATH = Path(os.environ.get("DB_PATH", Path(__file__).parent / "data" / "reporting_agent.db"))
-LLM_MODEL = os.environ.get("LLM_MODEL", "gemini-3.1-flash-lite")
+# Execution guardrails
+MAX_QUERY_ROWS = 500
+QUERY_TIMEOUT_SECONDS = 5.0
+
+# SQLite authorizer action codes (from sqlite3.h)
+_SQLITE_OK = 0
+_SQLITE_DENY = 1
+_SQLITE_READ = 20
+_SQLITE_SELECT = 21
+_SQLITE_FUNCTION = 31
+_SQLITE_RECURSIVE = 33
+_ALLOWED_ACTIONS = {_SQLITE_READ, _SQLITE_SELECT, _SQLITE_FUNCTION, _SQLITE_RECURSIVE}
+_DENIED_TABLES = {
+    "sqlite_master",
+    "sqlite_schema",
+    "sqlite_temp_master",
+    "sqlite_temp_schema",
+    "sqlite_sequence",
+    "query_history",
+}
 
 def format_sql_query(sql: str) -> str:
     """Formats SQL query with proper indentation, newlines, and capitalized keywords using sqlparse."""
@@ -84,39 +99,94 @@ Database Schema (SQLite):
 """
 
 def get_db_connection() -> sqlite3.Connection:
-    conn = sqlite3.connect(DB_PATH)
-    conn.row_factory = sqlite3.Row
-    return conn
+    """Returns a configured connection. Prefer ``app_config.db_connection()`` in new code."""
+    return app_config.get_db()
+
+
+def _strip_comments_and_strings(sql: str) -> str:
+    """Replaces comments with spaces and string literals with empty quotes.
+
+    This lets keyword/semicolon checks operate only on executable SQL tokens,
+    avoiding false positives/negatives from content inside string literals.
+    """
+    out: List[str] = []
+    i = 0
+    n = len(sql)
+    quote: Optional[str] = None
+    while i < n:
+        ch = sql[i]
+        if quote:
+            if ch == quote:
+                # SQLite escapes a quote by doubling it
+                if i + 1 < n and sql[i + 1] == quote:
+                    i += 2
+                    continue
+                quote = None
+            i += 1
+            continue
+        if ch in ("'", '"', "`"):
+            quote = ch
+            out.append("''")
+            i += 1
+            continue
+        if ch == "-" and i + 1 < n and sql[i + 1] == "-":
+            while i < n and sql[i] not in "\r\n":
+                i += 1
+            out.append(" ")
+            continue
+        if ch == "/" and i + 1 < n and sql[i + 1] == "*":
+            i += 2
+            while i + 1 < n and not (sql[i] == "*" and sql[i + 1] == "/"):
+                i += 1
+            i += 2 if i + 1 < n else 1
+            out.append(" ")
+            continue
+        out.append(ch)
+        i += 1
+    return "".join(out)
+
 
 def validate_readonly_sql(sql: str) -> bool:
     """Enforce strict read-only query policy and prevent injection/multi-statement execution."""
     if not sql or not isinstance(sql, str):
         return False
-    # Strip SQL comments
-    cleaned = re.sub(r"--.*", "", sql)
-    cleaned = re.sub(r"/\*.*?\*/", "", cleaned, flags=re.DOTALL).strip()
-    
-    # Strip single trailing semicolon
+
+    cleaned = _strip_comments_and_strings(sql).strip()
+
+    # Allow a single optional trailing semicolon, reject stacked statements
     if cleaned.endswith(";"):
         cleaned = cleaned[:-1].strip()
-        
-    # Reject multi-statement query execution
     if ";" in cleaned:
         return False
 
     forbidden = [
-        r"\bINSERT\b", r"\bUPDATE\b", r"\bDELETE\b", r"\bDROP\b", 
-        r"\bALTER\b", r"\bCREATE\b", r"\bTRUNCATE\b", r"\bREPLACE\b", 
+        r"\bINSERT\b", r"\bUPDATE\b", r"\bDELETE\b", r"\bDROP\b",
+        r"\bALTER\b", r"\bCREATE\b", r"\bTRUNCATE\b",
         r"\bATTACH\b", r"\bDETACH\b", r"\bVACUUM\b", r"\bREINDEX\b",
-        r"\bPRAGMA\b", r"\bSAVEPOINT\b", r"\bROLLBACK\b", r"\bCOMMIT\b", 
-        r"\bBEGIN\b", r"\bEXEC\b", r"\bEXECUTE\b", r"\bLOAD_EXTENSION\b"
+        r"\bPRAGMA\b", r"\bPRAGMA_\w+", r"\bSAVEPOINT\b", r"\bROLLBACK\b",
+        r"\bCOMMIT\b", r"\bBEGIN\b", r"\bEXEC\b", r"\bEXECUTE\b",
+        r"\bLOAD_EXTENSION\b",
     ]
     for pattern in forbidden:
         if re.search(pattern, cleaned, re.IGNORECASE):
             return False
 
-    upper_cleaned = cleaned.upper()
-    return upper_cleaned.startswith("SELECT") or upper_cleaned.startswith("WITH")
+    return bool(re.match(r"^\s*(SELECT|WITH)\b", cleaned, re.IGNORECASE))
+
+
+def _query_authorizer(action: int, arg1: Optional[str], arg2: Optional[str], dbname: Optional[str], source: Optional[str]) -> int:
+    """SQLite authorizer callback that only permits read-only statements on public tables."""
+    if action not in _ALLOWED_ACTIONS:
+        return _SQLITE_DENY
+    if action == _SQLITE_READ:
+        table_name = (arg1 or "").lower()
+        if table_name in _DENIED_TABLES or table_name.startswith("pragma_"):
+            return _SQLITE_DENY
+    if action == _SQLITE_FUNCTION:
+        fn_name = (arg2 or "").lower()
+        if fn_name in {"load_extension", "writefile", "readfile", "edit", "fts3_tokenizer"}:
+            return _SQLITE_DENY
+    return _SQLITE_OK
 
 # --- STAGE 1: Text to SQL & Visualization Intent ---
 
@@ -124,7 +194,7 @@ def infer_semantic_viz_blueprint(user_query: str, sql: str) -> Dict[str, Any]:
     """Infers the optimal visualization blueprint (X-axis, Y-axis, chart type) based on query semantics and SQL structure."""
     q = user_query.lower()
     sql_lower = sql.lower()
-    
+
     # 1. Determine Chart Type
     if any(k in q or k in sql_lower for k in ["trend", "month", "monthly", "over time", "daily", "timeline", "by date", "order_date", "signup_date"]):
         chart_type = "line"
@@ -134,13 +204,13 @@ def infer_semantic_viz_blueprint(user_query: str, sql: str) -> Dict[str, Any]:
         chart_type = "horizontalBar"
     else:
         chart_type = "bar"
-        
+
     # 2. Determine X-axis and Y-axis from question & SQL
     x_col = "category"
     x_label = "Product Category"
     y_col = "total_revenue"
     y_label = "Total Revenue ($)"
-    
+
     if "category" in q or "product" in q or "sales by" in q:
         x_col = "category" if "category" in sql_lower else "product_name"
         x_label = "Product Category" if x_col == "category" else "Product Name"
@@ -171,7 +241,7 @@ def infer_semantic_viz_blueprint(user_query: str, sql: str) -> Dict[str, Any]:
         x_label = "Customer Name"
         y_col = "lifetime_value" if "lifetime_value" in sql_lower else "total_orders"
         y_label = "Lifetime Value ($)" if "value" in sql_lower else "Total Orders"
-        
+
     return {
         "recommended_chart": chart_type,
         "x_axis_column": x_col,
@@ -183,8 +253,11 @@ def infer_semantic_viz_blueprint(user_query: str, sql: str) -> Dict[str, Any]:
     }
 
 def generate_sql_llm(user_query: str, error_context: Optional[str] = None, return_telemetry: bool = False):
-    """Uses Gemini API if available, otherwise falls back to smart semantic rule engine."""
-    api_key = os.environ.get("GEMINI_API_KEY")
+    """Uses Gemini API if available, otherwise falls back to smart semantic rule engine.
+
+    Returns raw (executable) SQL plus optional telemetry; formatting is display-only.
+    """
+    api_key = app_config.GEMINI_API_KEY
     start_time = time.perf_counter()
     prompt = ""
     raw_response = ""
@@ -222,7 +295,7 @@ User Question: {user_query}
 """
             if error_context:
                 prompt += f"\nPrevious attempt failed with error:\n{error_context}\nPlease correct the query.\n"
-            
+
             prompt += """
 Respond in valid JSON format ONLY with these exact keys:
 {
@@ -240,7 +313,7 @@ Respond in valid JSON format ONLY with these exact keys:
 """
 
             response = client.models.generate_content(
-                model=LLM_MODEL,
+                model=app_config.LLM_MODEL,
                 contents=prompt
             )
             raw_response = (response.text or "").strip()
@@ -258,14 +331,18 @@ Respond in valid JSON format ONLY with these exact keys:
                     except Exception:
                         pass
 
-            if parsed_json and isinstance(parsed_json, dict) and "sql" in parsed_json:
-                cleaned_sql = parsed_json["sql"]
-                viz_blueprint = parsed_json.get("visualization", {})
-            else:
-                cleaned_sql = cleaned
-                viz_blueprint = infer_semantic_viz_blueprint(user_query, cleaned_sql)
+            if not (isinstance(parsed_json, dict) and isinstance(parsed_json.get("sql"), str)):
+                raise ValueError("LLM response did not contain a valid 'sql' string")
 
-            formatted_sql = format_sql_query(cleaned_sql)
+            raw_sql = parsed_json["sql"].strip()
+            if not raw_sql or not validate_readonly_sql(raw_sql):
+                raise ValueError("LLM synthesized SQL failed read-only validation")
+
+            viz_blueprint = parsed_json.get("visualization", {})
+            if not isinstance(viz_blueprint, dict) or not viz_blueprint:
+                viz_blueprint = infer_semantic_viz_blueprint(user_query, raw_sql)
+
+            formatted_sql = format_sql_query(raw_sql)
             elapsed = round((time.perf_counter() - start_time) * 1000, 2)
 
             if return_telemetry:
@@ -273,7 +350,7 @@ Respond in valid JSON format ONLY with these exact keys:
                     "stage_number": 1,
                     "stage_name": "Text-to-SQL & Visualization Intent Agent",
                     "agent_role": "Translates business questions into optimized SQLite queries and formulates the AI visualization blueprint (X-Axis, Y-Axis, chart type).",
-                    "model": LLM_MODEL,
+                    "model": app_config.LLM_MODEL,
                     "engine_mode": "Gemini API Active",
                     "latency_ms": elapsed,
                     "input": {
@@ -289,16 +366,16 @@ Respond in valid JSON format ONLY with these exact keys:
                     },
                     "handoff": f"Formatted SQLite query passed to Stage 2; Recommended X-axis '{viz_blueprint.get('x_axis_column')}' and Y-axis '{viz_blueprint.get('y_axis_column')}' with '{viz_blueprint.get('recommended_chart')}' chart forwarded to Stage 3."
                 }
-                return formatted_sql, telemetry, viz_blueprint
-            return formatted_sql
+                return raw_sql, telemetry, viz_blueprint
+            return raw_sql
         except Exception as e:
             print(f"[Agent 1] LLM call failed ({e}), falling back to heuristic engine.")
 
     # Heuristic / Semantic Template Matcher for offline zero-config operation
     q = user_query.lower()
-    
+
     if "category" in q or "product" in q or "sales by" in q:
-        fallback_sql = """SELECT p.category, 
+        fallback_sql = """SELECT p.category,
        ROUND(SUM(o.total_amount), 2) AS total_revenue,
        COUNT(o.order_id) AS total_orders,
        ROUND(AVG(o.total_amount), 2) AS avg_order_value
@@ -350,7 +427,14 @@ ORDER BY total_tickets DESC;"""
             "chart_title": "Support Ticket Volume by Priority",
             "reasoning": "Doughnut chart shows proportion of support ticket volumes by priority level."
         }
-    elif "top customer" in q or "highest spend" in q or "vip" in q:
+    elif (
+        "top customer" in q
+        or "top 10 customer" in q
+        or "top customers" in q
+        or "highest spend" in q
+        or "lifetime spend" in q
+        or "vip" in q
+    ):
         fallback_sql = """SELECT c.name, c.segment, c.region, c.plan_tier,
        ROUND(SUM(o.total_amount), 2) AS lifetime_value,
        COUNT(o.order_id) AS total_orders
@@ -428,6 +512,7 @@ LIMIT 10;"""
 
     formatted_sql = format_sql_query(fallback_sql)
     elapsed = round((time.perf_counter() - start_time) * 1000, 2)
+    raw_fallback_sql = fallback_sql.strip()
     if return_telemetry:
         telemetry = {
             "stage_number": 1,
@@ -442,15 +527,15 @@ LIMIT 10;"""
                 "error_context": error_context
             },
             "prompt_sent": f"Semantic token pattern match on: '{user_query}' against business query templates.",
-            "raw_llm_response": json.dumps({"sql": fallback_sql, "visualization": viz_blueprint}, indent=2),
+            "raw_llm_response": json.dumps({"sql": raw_fallback_sql, "visualization": viz_blueprint}, indent=2),
             "output": {
                 "generated_sql": formatted_sql,
                 "visualization_blueprint": viz_blueprint
             },
             "handoff": f"Formatted SQLite query passed to Stage 2; Recommended X-axis '{viz_blueprint.get('x_axis_column')}' and Y-axis '{viz_blueprint.get('y_axis_column')}' with '{viz_blueprint.get('recommended_chart')}' chart forwarded to Stage 3."
         }
-        return formatted_sql, telemetry, viz_blueprint
-    return formatted_sql
+        return raw_fallback_sql, telemetry, viz_blueprint
+    return raw_fallback_sql
 
 # --- STAGE 2: Execution & Self-Healing Loop ---
 
@@ -471,7 +556,8 @@ def execute_sql_with_healing(sql_query: str, user_query: str, max_retries: int =
                 "rows": [],
                 "columns": [],
                 "execution_time_ms": elapsed,
-                "retries": retries
+                "retries": retries,
+                "truncated": False
             }
             if return_telemetry:
                 res["stage_telemetry"] = {
@@ -481,7 +567,7 @@ def execute_sql_with_healing(sql_query: str, user_query: str, max_retries: int =
                     "latency_ms": elapsed,
                     "input": {
                         "sql": formatted_sql,
-                        "guardrail_checks": ["validate_readonly_sql", "PRAGMA query_only = ON;"]
+                        "guardrail_checks": ["validate_readonly_sql", "PRAGMA query_only = ON;", "SQLite authorizer"]
                     },
                     "actions_taken": "Security guardrail REJECTED query containing unauthorized statements.",
                     "retries": retries,
@@ -496,17 +582,25 @@ def execute_sql_with_healing(sql_query: str, user_query: str, max_retries: int =
             return res
 
         try:
-            conn = get_db_connection()
-            # Enforce SQLite engine-level read-only lock
-            conn.execute("PRAGMA query_only = ON;")
-            cursor = conn.cursor()
-            cursor.execute(current_sql)
-            results = cursor.fetchall()
-            columns = [desc[0] for desc in cursor.description] if cursor.description else []
-            conn.close()
+            deadline = time.monotonic() + QUERY_TIMEOUT_SECONDS
+            with app_config.db_connection() as conn:
+                # Enforce SQLite engine-level read-only lock before attaching the authorizer
+                conn.execute("PRAGMA query_only = ON;")
+                conn.set_progress_handler(
+                    lambda: 1 if time.monotonic() > deadline else 0,
+                    1000
+                )
+                conn.set_authorizer(_query_authorizer)
+                cursor = conn.cursor()
+                cursor.execute(current_sql)
+                columns = [desc[0] for desc in cursor.description] if cursor.description else []
+                raw_rows = cursor.fetchmany(MAX_QUERY_ROWS + 1)
+                truncated = len(raw_rows) > MAX_QUERY_ROWS
+                if truncated:
+                    raw_rows = raw_rows[:MAX_QUERY_ROWS]
 
             elapsed = round((time.perf_counter() - start_time) * 1000, 2)
-            rows = [dict(zip(columns, row)) for row in results]
+            rows = [dict(zip(columns, row)) for row in raw_rows]
             formatted_sql = format_sql_query(current_sql)
 
             res = {
@@ -516,17 +610,22 @@ def execute_sql_with_healing(sql_query: str, user_query: str, max_retries: int =
                 "rows": rows,
                 "columns": columns,
                 "execution_time_ms": elapsed,
-                "retries": retries
+                "retries": retries,
+                "truncated": truncated
             }
             if return_telemetry:
                 res["stage_telemetry"] = {
                     "stage_number": 2,
                     "stage_name": "Execution & Self-Healing Guardrail Agent",
-                    "agent_role": "Validates read-only safety policies, executes query under SQLite transaction locks, and invokes automated self-healing if errors occur.",
+                    "agent_role": "Validates read-only safety policies, executes queries under SQLite transaction locks, and invokes automated self-healing if errors occur.",
                     "latency_ms": elapsed,
                     "input": {
                         "sql": formatted_sql,
-                        "guardrail_checks": ["validate_readonly_sql (anti-injection regex)", "PRAGMA query_only = ON;"]
+                        "guardrail_checks": [
+                            "validate_readonly_sql (string-aware token barrier)",
+                            "PRAGMA query_only = ON;",
+                            "SQLite authorizer (deny writes, PRAGMA, internal tables)"
+                        ]
                     },
                     "actions_taken": "Read-only validation passed. Executed query against SQLite reporting_agent.db." if retries == 0 else f"Self-healed query executed successfully after {retries} retry.",
                     "retries": retries,
@@ -535,6 +634,7 @@ def execute_sql_with_healing(sql_query: str, user_query: str, max_retries: int =
                     "output": {
                         "execution_status": "SUCCESS",
                         "row_count": len(rows),
+                        "truncated": truncated,
                         "columns": columns,
                         "sample_rows": rows[:5]
                     },
@@ -558,7 +658,8 @@ def execute_sql_with_healing(sql_query: str, user_query: str, max_retries: int =
                     "rows": [],
                     "columns": [],
                     "execution_time_ms": elapsed,
-                    "retries": retries
+                    "retries": retries,
+                    "truncated": False
                 }
                 if return_telemetry:
                     res["stage_telemetry"] = {
@@ -579,8 +680,8 @@ def execute_sql_with_healing(sql_query: str, user_query: str, max_retries: int =
 # --- STAGE 3: Visualization Generator ---
 
 def generate_visualization_spec(
-    columns: List[str], 
-    rows: List[Dict[str, Any]], 
+    columns: List[str],
+    rows: List[Dict[str, Any]],
     viz_blueprint: Optional[Dict[str, Any]] = None,
     user_query: str = "",
     return_telemetry: bool = False
@@ -612,13 +713,14 @@ def generate_visualization_spec(
     blueprint = viz_blueprint or {}
 
     # 1. Column Metadata Profiling
+    date_tokens = {"date", "month", "year", "time", "day", "created", "signup", "timestamp"}
     col_profiles = {}
     for col in columns:
         vals = [r.get(col) for r in rows if r.get(col) is not None]
-        is_num = len(vals) > 0 and all(isinstance(v, (int, float)) for v in vals)
+        is_num = len(vals) > 0 and all(isinstance(v, (int, float)) and not isinstance(v, bool) for v in vals)
         is_id = col.endswith("_id") or col == "id"
         col_lower = col.lower()
-        is_date = any(k in col_lower for k in ["date", "month", "year", "time", "day", "created", "signup"])
+        is_date = any(tok in date_tokens for tok in re.split(r"[^a-z0-9]+", col_lower) if tok)
         distinct_vals = set(vals)
         col_profiles[col] = {
             "is_numeric": is_num,
@@ -663,9 +765,28 @@ def generate_visualization_spec(
             if c != resolved_x_col and col_profiles[c]["is_numeric"] and not col_profiles[c]["is_id"]:
                 resolved_y_cols.append(c)
 
-    # Edge case: no numeric columns found (e.g. query returned only names or text status)
+    # Edge case: no numeric metric columns available (e.g. query returned only text)
     if not resolved_y_cols:
-        resolved_y_cols = [columns[-1]] if len(columns) > 1 else [columns[0]]
+        res = {
+            "chart_type": "none",
+            "config": None,
+            "title": "No Numeric Metric Available",
+            "reasoning": "No quantitative numeric column was found in the result set, so no chart can be plotted."
+        }
+        elapsed = round((time.perf_counter() - start_time) * 1000, 2)
+        if return_telemetry:
+            telemetry = {
+                "stage_number": 3,
+                "stage_name": "Visualization Specialist Agent",
+                "agent_role": "Evaluates tabular data shape and metric types to design an interactive Chart.js configuration.",
+                "decision_logic": "Result set contains no numeric measure columns; chart generation skipped.",
+                "latency_ms": elapsed,
+                "input": {"columns": columns, "row_count": len(rows)},
+                "output": {"chart_type": "none", "reason": "no_numeric_columns"},
+                "handoff": "Non-chartable result set passed through; client displays tabular preview only."
+            }
+            return res, telemetry
+        return res
 
     # 4. Chart Type Determination
     raw_chart = str(blueprint.get("recommended_chart") or "bar").lower().replace("_chart", "").replace("chart", "").strip()
@@ -703,7 +824,10 @@ def generate_visualization_spec(
             pass
 
     display_rows = plot_rows[:20]
-    labels = [str(r.get(resolved_x_col, "N/A")) for r in display_rows]
+    labels = [
+        "N/A" if r.get(resolved_x_col) is None else str(r.get(resolved_x_col))
+        for r in display_rows
+    ]
 
     # Human-readable Axis Labels
     x_label = blueprint.get("x_axis_label") or resolved_x_col.replace("_", " ").title()
@@ -733,7 +857,10 @@ def generate_visualization_spec(
             except Exception:
                 num_vals.append(0.0)
 
-        bg = colors[idx % len(colors)] if chart_type != "doughnut" else colors[:len(labels)]
+        if chart_type == "doughnut":
+            bg = [colors[i % len(colors)] for i in range(max(len(labels), 1))]
+        else:
+            bg = colors[idx % len(colors)]
         series_label = num_col.replace("_", " ").title() if len(resolved_y_cols) > 1 else y_label
 
         datasets.append({
@@ -758,6 +885,8 @@ def generate_visualization_spec(
         "x_axis_label": x_label,
         "y_axis_column": primary_y,
         "y_axis_label": y_label,
+        "total_rows": row_count,
+        "truncated": row_count > len(display_rows),
         "reasoning": blueprint.get("reasoning") or f"Grounded {final_chart_type} visualization mapping '{resolved_x_col}' to X-axis and '{primary_y}' to Y-axis."
     }
 
@@ -797,6 +926,67 @@ def generate_visualization_spec(
 
 # --- STAGE 4: Executive Insights & Decision Synthesizer ---
 
+def _is_id_column(col: str) -> bool:
+    return col == "id" or col.endswith("_id")
+
+
+def _to_float(value: Any) -> Optional[float]:
+    if value is None or isinstance(value, bool):
+        return None
+    try:
+        return float(value)
+    except (TypeError, ValueError):
+        return None
+
+
+def _fmt_num(value: Any) -> str:
+    number = _to_float(value)
+    if number is None:
+        return str(value)
+    if number.is_integer():
+        return f"{int(number):,}"
+    return f"{number:,.2f}"
+
+
+def _parse_json_object(text: str) -> Optional[Dict[str, Any]]:
+    cleaned = re.sub(r"^```(?:json)?\s*", "", text or "", flags=re.IGNORECASE)
+    cleaned = re.sub(r"\s*```$", "", cleaned).strip()
+    try:
+        parsed = json.loads(cleaned)
+        return parsed if isinstance(parsed, dict) else None
+    except Exception:
+        match = re.search(r"(\{[\s\S]*\})", cleaned)
+        if match:
+            try:
+                parsed = json.loads(match.group(1))
+                return parsed if isinstance(parsed, dict) else None
+            except Exception:
+                return None
+    return None
+
+
+def _normalize_insights(payload: Any) -> Optional[Dict[str, Any]]:
+    if not isinstance(payload, dict):
+        return None
+    headline = payload.get("headline")
+    if not isinstance(headline, str) or not headline.strip():
+        return None
+    raw_takeaways = payload.get("takeaways")
+    if isinstance(raw_takeaways, str):
+        raw_takeaways = [raw_takeaways]
+    if isinstance(raw_takeaways, list):
+        takeaways = [str(item).strip() for item in raw_takeaways if isinstance(item, (str, int, float)) and str(item).strip()]
+    else:
+        takeaways = []
+    recommendation = payload.get("recommendation")
+    recommendation = recommendation.strip() if isinstance(recommendation, str) and recommendation.strip() else ""
+    return {
+        "headline": headline.strip(),
+        "takeaways": takeaways,
+        "recommendation": recommendation or "Review metric trends across target dimensions."
+    }
+
+
 def generate_executive_insights(user_query: str, columns: List[str], rows: List[Dict[str, Any]], sql: str, return_telemetry: bool = False):
     start_time = time.perf_counter()
     prompt = ""
@@ -826,11 +1016,16 @@ def generate_executive_insights(user_query: str, columns: List[str], rows: List[
             return insights, telemetry
         return insights
 
-    # Compute quick stats
+    # Compute quick stats, excluding identifiers and boolean flags
     row_count = len(rows)
-    numeric_summary = {}
+    numeric_summary: Dict[str, Dict[str, Any]] = {}
     for col in columns:
-        vals = [r[col] for r in rows if isinstance(r.get(col), (int, float))]
+        if _is_id_column(col):
+            continue
+        vals = [
+            v for v in (r.get(col) for r in rows)
+            if isinstance(v, (int, float)) and not isinstance(v, bool)
+        ]
         if vals:
             numeric_summary[col] = {
                 "max": max(vals),
@@ -839,7 +1034,7 @@ def generate_executive_insights(user_query: str, columns: List[str], rows: List[
                 "avg": round(sum(vals) / len(vals), 2)
             }
 
-    api_key = os.environ.get("GEMINI_API_KEY")
+    api_key = app_config.GEMINI_API_KEY
     if api_key and row_count > 0:
         try:
             from google import genai
@@ -861,14 +1056,15 @@ Respond in valid JSON format ONLY with these exact keys:
 }}
 """
             res = client.models.generate_content(
-                model=LLM_MODEL,
+                model=app_config.LLM_MODEL,
                 contents=prompt
             )
             raw = (res.text or "").strip()
             raw_response = raw
-            cleaned = re.sub(r"^```(?:json)?\s*", "", raw, flags=re.IGNORECASE)
-            cleaned = re.sub(r"\s*```$", "", cleaned)
-            insights = json.loads(cleaned)
+            normalized = _normalize_insights(_parse_json_object(raw))
+            if not normalized:
+                raise ValueError("LLM response did not contain a valid insights object")
+            insights = normalized
             elapsed = round((time.perf_counter() - start_time) * 1000, 2)
 
             if return_telemetry:
@@ -876,7 +1072,7 @@ Respond in valid JSON format ONLY with these exact keys:
                     "stage_number": 4,
                     "stage_name": "Executive Decision & Insights Agent",
                     "agent_role": "Synthesizes raw tabular findings into an executive-ready business brief with quantitative takeaways and strategic recommendations.",
-                    "model": LLM_MODEL,
+                    "model": app_config.LLM_MODEL,
                     "engine_mode": "Gemini API Active",
                     "latency_ms": elapsed,
                     "input": {
@@ -895,25 +1091,38 @@ Respond in valid JSON format ONLY with these exact keys:
                 }
                 return insights, telemetry
             return insights
-        except Exception:
-            pass
+        except Exception as e:
+            print(f"[Agent 4] LLM call failed ({e}), falling back to heuristic insights.")
 
     # Heuristic fallback for insights
-    first_col = columns[0]
+    numeric_cols = [c for c in columns if all(
+        isinstance(r.get(c), (int, float)) and not isinstance(r.get(c), bool)
+        for r in rows if r.get(c) is not None
+    ) and any(r.get(c) is not None for r in rows)]
+    label_col = next(
+        (c for c in columns if not _is_id_column(c) and c not in numeric_cols),
+        columns[0] if columns else ""
+    )
     num_col = list(numeric_summary.keys())[0] if numeric_summary else None
-    
+
     if num_col:
-        sorted_rows = sorted(rows, key=lambda r: r.get(num_col, 0), reverse=True)
-        top_item = sorted_rows[0].get(first_col, "Unknown")
-        top_val = sorted_rows[0].get(num_col, 0)
+        def sort_key(row: Dict[str, Any]) -> float:
+            val = _to_float(row.get(num_col))
+            return float("-inf") if val is None else val
+
+        sorted_rows = sorted(rows, key=sort_key, reverse=True)
+        top_row = sorted_rows[0]
+        top_item = top_row.get(label_col, "Unknown")
+        top_val = top_row.get(num_col, 0)
         total_val = numeric_summary[num_col]["sum"]
-        share_pct = round((top_item_val := top_val) / total_val * 100, 1) if total_val else 0
+        top_num = _to_float(top_val) or 0.0
+        share_pct = round(top_num / total_val * 100, 1) if total_val else 0
 
         insights = {
-            "headline": f"{top_item} leads with {top_val:,} in {num_col.replace('_', ' ')}.",
+            "headline": f"{top_item} leads with {_fmt_num(top_val)} in {num_col.replace('_', ' ')}.",
             "takeaways": [
                 f"**Top Performer**: '{top_item}' represents {share_pct}% of total {num_col.replace('_', ' ')} across all groups.",
-                f"**Spread**: Average value sits at {numeric_summary[num_col]['avg']:,}, spanning from {numeric_summary[num_col]['min']:,} to {numeric_summary[num_col]['max']:,}.",
+                f"**Spread**: Average value sits at {_fmt_num(numeric_summary[num_col]['avg'])}, spanning from {_fmt_num(numeric_summary[num_col]['min'])} to {_fmt_num(numeric_summary[num_col]['max'])}.",
                 f"**Volume**: Total analyzed cohort includes {row_count} distinct categories/records."
             ],
             "recommendation": f"Focus resource allocation on the top quartile ('{top_item}') while investigating underperformance in trailing cohorts."
@@ -957,10 +1166,36 @@ Respond in valid JSON format ONLY with these exact keys:
 
 # --- MASTER AGENT RUNNER ---
 
+def _utc_now() -> datetime.datetime:
+    return datetime.datetime.now(datetime.timezone.utc)
+
+
+def _utc_now_str() -> str:
+    return _utc_now().strftime("%Y-%m-%d %H:%M:%S")
+
+
+def _parse_utc_datetime(value: Any) -> Optional[datetime.datetime]:
+    if not isinstance(value, str) or not value.strip():
+        return None
+    text = value.strip().split(".")[0]
+    if text.endswith("Z"):
+        text = text[:-1]
+    for fmt in ("%Y-%m-%d %H:%M:%S", "%Y-%m-%dT%H:%M:%S", "%Y-%m-%d"):
+        try:
+            return datetime.datetime.strptime(text, fmt).replace(tzinfo=datetime.timezone.utc)
+        except ValueError:
+            continue
+    try:
+        parsed = datetime.datetime.fromisoformat(value.strip().replace("Z", "+00:00"))
+        return parsed if parsed.tzinfo else parsed.replace(tzinfo=datetime.timezone.utc)
+    except ValueError:
+        return None
+
+
 def run_reporting_agent(user_query: str, record_history: bool = True) -> Dict[str, Any]:
     total_start = time.perf_counter()
 
-    # 1. Text-to-SQL & Visualization Intent
+    # 1. Text-to-SQL & Visualization Intent (returns raw executable SQL)
     sql, stage1_trace, viz_blueprint = generate_sql_llm(user_query, return_telemetry=True)
 
     # 2. Execution & Healing
@@ -970,8 +1205,8 @@ def run_reporting_agent(user_query: str, record_history: bool = True) -> Dict[st
     # 3. Viz Spec Grounded in AI Blueprint and SQLite Dataset
     if exec_res["success"]:
         viz_spec, stage3_trace = generate_visualization_spec(
-            exec_res["columns"], 
-            exec_res["rows"], 
+            exec_res["columns"],
+            exec_res["rows"],
             viz_blueprint=viz_blueprint,
             user_query=user_query,
             return_telemetry=True
@@ -1004,12 +1239,14 @@ def run_reporting_agent(user_query: str, record_history: bool = True) -> Dict[st
         }
 
     total_time_ms = round((time.perf_counter() - total_start) * 1000, 2)
+    engine_mode = stage1_trace.get("engine_mode") or "Unknown"
 
     trace_payload = {
         "trace_id": f"trc_{int(time.time() * 1000)}",
-        "timestamp": datetime.datetime.now().strftime("%Y-%m-%d %H:%M:%S"),
+        "timestamp": _utc_now_str(),
         "user_query": user_query,
-        "model": LLM_MODEL,
+        "model": app_config.LLM_MODEL,
+        "engine_mode": engine_mode,
         "total_latency_ms": total_time_ms,
         "execution_status": "SUCCESS" if exec_res["success"] else "ERROR",
         "stages": [
@@ -1023,56 +1260,55 @@ def run_reporting_agent(user_query: str, record_history: bool = True) -> Dict[st
     # Save to Query History (with debounce and duplicate prevention)
     if record_history:
         try:
-            conn = get_db_connection()
-            cur = conn.cursor()
-            cur.execute("""
-                SELECT history_id, user_query, created_at 
-                FROM query_history 
-                ORDER BY history_id DESC 
-                LIMIT 1
-            """)
-            last_record = cur.fetchone()
+            now_utc = _utc_now()
+            created_at_utc = now_utc.strftime("%Y-%m-%d %H:%M:%S")
+            with app_config.db_connection() as conn:
+                cur = conn.cursor()
+                cur.execute("""
+                    SELECT history_id, user_query, created_at
+                    FROM query_history
+                    ORDER BY history_id DESC
+                    LIMIT 1
+                """)
+                last_record = cur.fetchone()
 
-            should_insert = True
-            if last_record and last_record["user_query"].strip().lower() == user_query.strip().lower():
-                try:
-                    last_time = datetime.datetime.strptime(last_record["created_at"], "%Y-%m-%d %H:%M:%S")
-                    now_time = datetime.datetime.now()
-                    diff_sec = abs((now_time - last_time).total_seconds())
-                    if diff_sec <= 10:
-                        should_insert = False
-                        cur.execute("""
-                            UPDATE query_history 
-                            SET generated_sql = ?, execution_status = ?, execution_time_ms = ?, 
-                                row_count = ?, summary_insights = ?, observability_trace = ?
-                            WHERE history_id = ?
-                        """, (
-                            exec_res["sql"],
-                            "SUCCESS" if exec_res["success"] else "ERROR",
-                            exec_res["execution_time_ms"],
-                            len(exec_res["rows"]),
-                            insights["headline"],
-                            json.dumps(trace_payload),
-                            last_record["history_id"]
-                        ))
-                except Exception:
-                    should_insert = True
+                should_insert = True
+                if last_record and (last_record["user_query"] or "").strip().lower() == user_query.strip().lower():
+                    last_time = _parse_utc_datetime(last_record["created_at"])
+                    if last_time is not None:
+                        diff_sec = abs((now_utc - last_time).total_seconds())
+                        if diff_sec <= 10:
+                            should_insert = False
+                            cur.execute("""
+                                UPDATE query_history
+                                SET generated_sql = ?, execution_status = ?, execution_time_ms = ?,
+                                    row_count = ?, summary_insights = ?, observability_trace = ?
+                                WHERE history_id = ?
+                            """, (
+                                exec_res["sql"],
+                                "SUCCESS" if exec_res["success"] else "ERROR",
+                                exec_res["execution_time_ms"],
+                                len(exec_res["rows"]),
+                                insights["headline"],
+                                json.dumps(trace_payload),
+                                last_record["history_id"]
+                            ))
 
-            if should_insert:
-                conn.execute("""
-                    INSERT INTO query_history (user_query, generated_sql, execution_status, execution_time_ms, row_count, summary_insights, created_at, observability_trace)
-                    VALUES (?, ?, ?, ?, ?, ?, datetime('now'), ?)
-                """, (
-                    user_query,
-                    exec_res["sql"],
-                    "SUCCESS" if exec_res["success"] else "ERROR",
-                    exec_res["execution_time_ms"],
-                    len(exec_res["rows"]),
-                    insights["headline"],
-                    json.dumps(trace_payload)
-                ))
-            conn.commit()
-            conn.close()
+                if should_insert:
+                    cur.execute("""
+                        INSERT INTO query_history (user_query, generated_sql, execution_status, execution_time_ms, row_count, summary_insights, created_at, observability_trace)
+                        VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+                    """, (
+                        user_query,
+                        exec_res["sql"],
+                        "SUCCESS" if exec_res["success"] else "ERROR",
+                        exec_res["execution_time_ms"],
+                        len(exec_res["rows"]),
+                        insights["headline"],
+                        created_at_utc,
+                        json.dumps(trace_payload)
+                    ))
+                conn.commit()
         except Exception as e:
             print(f"Failed to record query history: {e}")
 
@@ -1085,10 +1321,12 @@ def run_reporting_agent(user_query: str, record_history: bool = True) -> Dict[st
         "total_latency_ms": total_time_ms,
         "retries": exec_res["retries"],
         "row_count": len(exec_res["rows"]),
+        "truncated": exec_res.get("truncated", False),
         "columns": exec_res["columns"],
         "rows": exec_res["rows"],
         "viz": viz_spec,
         "insights": insights,
+        "engine_mode": engine_mode,
         "observability_trace": trace_payload
     }
 

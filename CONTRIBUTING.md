@@ -54,16 +54,21 @@ When submitting a feature suggestion:
    python -m venv venv
    .\venv\Scripts\activate      # Windows
    # source venv/bin/activate    # Linux/macOS
-   pip install -r requirements.txt
+   pip install -r requirements-dev.txt
+   # Optional Gemini LLM support:
+   # pip install -r requirements-llm.txt
    cp .env.example .env
    python seed_data.py
    ```
 
 5. **Make Changes & Test**:
-   Test that `seed_data.py`, `agent_pipeline.py`, and `server.py` execute cleanly without errors:
+   Run the full test suite and linter, and verify the key entry points:
    ```bash
-   python -c "import agent_pipeline; print(agent_pipeline.run_reporting_agent('Show sales by category'))"
+   pytest
+   ruff check .
+   python -c "import agent_pipeline; print(agent_pipeline.run_reporting_agent('Show sales by category', record_history=False)['success'])"
    ```
+   Tests use a temporary, freshly seeded SQLite database and force the offline heuristic engine, so they never touch your local database or call an external LLM.
 
 6. **Commit & Push**:
    ```bash
@@ -80,9 +85,11 @@ When submitting a feature suggestion:
 ## ✅ Pre-Submission Checklist
 
 Before submitting a PR, ensure:
-- [ ] Code follows standard PEP 8 Python formatting.
-- [ ] Read-only query security guardrails remain intact.
+- [ ] Code follows standard PEP 8 Python formatting and passes `ruff check .`.
+- [ ] `pytest` passes, and new behavior is covered by tests in `tests/`.
+- [ ] Read-only query security guardrails remain intact (validator + authorizer + `PRAGMA query_only`).
 - [ ] Database seeds without external network dependencies.
-- [ ] New endpoints or features are documented in [CODE_DOCUMENTATION.md](CODE_DOCUMENTATION.md).
+- [ ] Frontend changes avoid inline event handlers/scripts and escape all dynamic HTML.
+- [ ] New endpoints or features are documented in [CODE_DOCUMENTATION.md](CODE_DOCUMENTATION.md) and [README.md](README.md) as needed.
 - [ ] No sensitive credentials, keys, or local database binaries are committed.
 

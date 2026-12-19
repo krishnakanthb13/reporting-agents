@@ -27,13 +27,14 @@ Business operators do not want raw SQL queries; they want **verified answers, vi
 
 ### Principle 1: Zero-Friction Setup (Reality-First)
 * No external heavy database servers, containers, or distributed queues required to evaluate the system.
-* Built-in embedded SQLite database with automatic deterministic seeding of realistic business entities (`customers`, `products`, `orders`, `tickets`).
-* Single-click Windows launcher (`run.bat`) that verifies Python, populates data, and opens the user's default browser automatically.
+* Built-in embedded SQLite database with configurable reference-time seeding of realistic business entities (`customers`, `products`, `orders`, `support_tickets`).
+* Single-click Windows launcher (`run.bat`) that verifies Python 3.10+, installs missing dependencies, populates data, and opens the user's default browser automatically.
 
 ### Principle 2: Safe by Construction (Read-Only Guardrails & Credentials Safety)
 * The database execution engine strictly forbids destructive operations (`INSERT`, `UPDATE`, `DELETE`, `DROP`, `ALTER`).
-* AST/regex validation blocks write attempts before queries ever reach SQLite.
-* **Safe Credentials Protocol**: API keys are never transmitted in unmasked plain-text to the browser, never logged in terminal output, and never committed to source control.
+* Defense in depth: string-aware token validation runs before execution, a SQLite authorizer denies writes/PRAGMA/internal-table reads at the engine layer, `PRAGMA query_only = ON` locks the connection read-only, and row/timeout caps bound resource use.
+* **Safe Credentials Protocol**: API keys are never transmitted in unmasked plain-text to the browser, never logged in terminal output, never committed to source control, and upstream errors are redacted/truncated before returning to clients.
+* **Frontend hardening**: No inline event handlers or inline scripts (CSP `script-src 'self'`), self-hosted pinned Chart.js with SRI, escaped DOM rendering everywhere, and formula-neutralized CSV exports.
 
 ### Principle 3: Graceful Degradation & Dual-Engine Resilience
 * While ReportAgent supports Google DeepMind Gemini models (`gemini-3.1-flash-lite`), it does **not** hard-fail when an API key is missing or when the system is offline.
@@ -42,6 +43,7 @@ Business operators do not want raw SQL queries; they want **verified answers, vi
 ### Principle 4: Full Auditability & Trust
 * Business leaders only trust AI outputs when they can inspect the underlying math.
 * ReportAgent displays the exact generated SQL query, execution latency, row count, and raw data extract directly beside every chart and insight.
+* Legacy traces without stored telemetry are explicitly labeled `is_reconstructed: true`; unavailable prompts/models/latencies are reported as “Not recorded” rather than fabricated.
 * A dedicated **System & API Diagnostics** viewer provides live connectivity probes, latency measurements, database integrity verification, and an activity stream log.
 
 ### Principle 5: Portability & Cross-Environment Reproducibility
@@ -72,7 +74,7 @@ Business operators do not want raw SQL queries; they want **verified answers, vi
 * Traditional automated charting often makes critical visualization errors: blindly assigning whatever column appears first in a SELECT query to the X-axis, putting numeric measurements on category axes, plotting continuous trends with pie charts, or displaying unreadable 20-slice doughnuts.
 * ReportAgent solves this with a two-tiered grounded visualizer:
   * **First-Run AI Intent**: In Stage 1, the LLM analyzes the business question to formulate a structured `visualization` blueprint declaring the optimal chart type, X-axis dimension, and Y-axis measure.
-  * **Programmatic Data Profiling & Guardrails**: Stage 3 evaluates the executed SQLite result set, cross-references column data types and cardinality, enforces independent entities on the horizontal axis and metrics on the vertical axis, sorts time series chronologically, and prevents visual clutter.
+  * **Programmatic Data Profiling & Guardrails**: Stage 3 evaluates the executed SQLite result set, cross-references column data types and cardinality, ignores booleans/identifiers as measures, enforces independent entities on the horizontal axis and metrics on the vertical axis, sorts time series chronologically, caps plotted rows with an explicit truncation indicator, and returns `chart_type: "none"` when no numeric measure exists.
   * **User Sovereignty**: Users retain interactive control through an on-the-fly chart switcher (`[Bar] [Line] [Doughnut]`), allowing immediate perspective shifts without query re-execution.
 
 ---

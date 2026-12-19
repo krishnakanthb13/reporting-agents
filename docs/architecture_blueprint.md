@@ -1,5 +1,7 @@
 # Idea-to-Action Blueprint: Autonomous Reporting & Analytics Agent (POC)
 
+> **Historical Note:** This document captures the original ideation blueprint (which proposed Streamlit/Plotly/DuckDB/5 viewers). The delivered implementation uses FastAPI + SQLite + Chart.js with 6 viewers, a self-hosted pinned Chart.js build, hardened SQL guardrails, and a pytest suite — see `README.md` and `CODE_DOCUMENTATION.md` for the current architecture. Dates, tooling, and checklist items below are preserved for design history only.
+
 ## Executive Summary (The Founder's Lens)
 
 * **Product Name**: `ReportAgent` (Autonomous BI & Decision Engine)

@@ -20,13 +20,14 @@
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
     <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&family=JetBrains+Mono:wght@400;500;600&display=swap" rel="stylesheet">
-    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+    <!-- Self-hosted pinned Chart.js 4.4.7 (no third-party runtime dependency) -->
+    <script src="/static/js/vendor/chart.umd.min.js" integrity="sha384-vsrfeLOOY6KuIYKDlmVH5UiBmgIdB1oEf7p01YgWHuqmOHfZr374+odEv96n9tNC"></script>
     <link rel="stylesheet" href="/static/css/styles.css">
 </head>
 <body>
 
     <!-- Toast Notifications Hub -->
-    <div id="toastContainer"></div>
+    <div id="toastContainer" aria-live="polite"></div>
 
     <header>
         <div class="header-left">
@@ -46,42 +47,42 @@
             </div>
 
             <!-- Live API & System Status Pill in Header -->
-            <div class="api-status-pill" id="headerApiStatusPill" onclick="switchTab('diagnostics')" title="Click to view API & System Diagnostics">
+            <button type="button" class="api-status-pill" id="headerApiStatusPill" data-action="switch-tab" data-tab="diagnostics" title="Click to view API & System Diagnostics">
                 <span class="status-indicator-dot" id="headerStatusDot"></span>
                 <span id="headerStatusText">Checking API...</span>
-            </div>
+            </button>
         </div>
-        
+
         <div class="header-right">
-            <nav class="nav-tabs" role="tablist">
-                <button class="tab-btn active" data-tab="ask" role="tab" onclick="switchTab('ask')">
+            <nav class="nav-tabs" role="tablist" aria-label="Report views">
+                <button type="button" class="tab-btn active" data-action="switch-tab" data-tab="ask" role="tab" aria-selected="true">
                     <svg viewBox="0 0 24 24" fill="none" stroke="currentColor"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"></path></svg>
                     Ask Question
                 </button>
-                <button class="tab-btn" data-tab="datasets" role="tab" onclick="switchTab('datasets')">
+                <button type="button" class="tab-btn" data-action="switch-tab" data-tab="datasets" role="tab" aria-selected="false">
                     <svg viewBox="0 0 24 24" fill="none" stroke="currentColor"><ellipse cx="12" cy="5" rx="9" ry="3"></ellipse><path d="M21 12c0 1.66-4 3-9 3s-9-1.34-9-3"></path><path d="M3 5v14c0 1.66 4 3 9 3s9-1.34 9-3V5"></path></svg>
                     Data Sets
                 </button>
-                <button class="tab-btn" data-tab="schema" role="tab" onclick="switchTab('schema')">
+                <button type="button" class="tab-btn" data-action="switch-tab" data-tab="schema" role="tab" aria-selected="false">
                     <svg viewBox="0 0 24 24" fill="none" stroke="currentColor"><polygon points="12 2 2 7 12 12 22 7 12 2"></polygon><polyline points="2 17 12 22 22 17"></polyline><polyline points="2 12 12 17 22 12"></polyline></svg>
                     Metadata / Schema
                 </button>
-                <button class="tab-btn" data-tab="dashboard" role="tab" onclick="switchTab('dashboard')">
+                <button type="button" class="tab-btn" data-action="switch-tab" data-tab="dashboard" role="tab" aria-selected="false">
                     <svg viewBox="0 0 24 24" fill="none" stroke="currentColor"><rect x="3" y="3" width="7" height="9"></rect><rect x="14" y="3" width="7" height="5"></rect><rect x="14" y="12" width="7" height="9"></rect><rect x="3" y="16" width="7" height="5"></rect></svg>
                     Dashboard
                 </button>
-                <button class="tab-btn" data-tab="history" role="tab" onclick="switchTab('history')">
+                <button type="button" class="tab-btn" data-action="switch-tab" data-tab="history" role="tab" aria-selected="false">
                     <svg viewBox="0 0 24 24" fill="none" stroke="currentColor"><circle cx="12" cy="12" r="10"></circle><polyline points="12 6 12 12 16 14"></polyline></svg>
                     History
                 </button>
-                <button class="tab-btn" data-tab="diagnostics" role="tab" onclick="switchTab('diagnostics')">
+                <button type="button" class="tab-btn" data-action="switch-tab" data-tab="diagnostics" role="tab" aria-selected="false">
                     <svg viewBox="0 0 24 24" fill="none" stroke="currentColor"><path d="M22 12h-4l-3 9L9 3l-3 9H2"></path></svg>
-                    System & API Status
+                    System &amp; API Status
                 </button>
             </nav>
 
             <!-- Cyclic Theme Switcher (2 Dark, 2 Light) -->
-            <button class="theme-toggle-btn" onclick="cycleTheme()" id="themeToggleBtn" title="Click to cycle themes (2 Dark, 2 Light)">
+            <button type="button" class="theme-toggle-btn" data-action="cycle-theme" id="themeToggleBtn" title="Click to cycle themes (2 Dark, 2 Light)">
                 <span class="theme-dot" id="themeDot"></span>
                 <span id="themeLabel">Dark Obsidian</span>
             </button>
@@ -90,7 +91,7 @@
 
     <main>
         <!-- TAB 1: ASK QUESTION -->
-        <section id="tab-ask" class="tab-content active">
+        <section id="tab-ask" class="tab-content active" role="tabpanel">
             <div class="card">
                 <div class="card-header">
                     <div>
@@ -101,7 +102,7 @@
                         <div class="card-subtitle">Ask questions about customers, revenue, churn, product margins, and support performance</div>
                     </div>
                     <!-- Prominent Reset / Clear Workspace Button in Header -->
-                    <button class="btn-clear-workspace" id="btnHeaderClear" onclick="clearQuery()" title="Clear question, active results, SQL preview, and chart (Esc)">
+                    <button type="button" class="btn-clear-workspace" id="btnHeaderClear" data-action="clear-workspace" title="Clear question, active results, SQL preview, and chart (Esc)">
                         <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8"></path><path d="M3 3v5h5"></path></svg>
                         <span>Clear Workspace</span>
                     </button>
@@ -110,13 +111,13 @@
                 <div class="search-container">
                     <div class="search-input-wrapper">
                         <svg class="search-icon-inside" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="8"></circle><line x1="21" y1="21" x2="16.65" y2="16.65"></line></svg>
-                        <input type="text" id="queryInput" class="input-query" placeholder="Ask a question (e.g. 'Show total revenue by product category' or 'Which segment has highest churn?')" oninput="handleQueryInputChange(this.value)">
+                        <input type="text" id="queryInput" class="input-query" aria-label="Natural language business question" placeholder="Ask a question (e.g. 'Show total revenue by product category' or 'Which segment has highest churn?')">
                         <!-- In-Field Instant Clear X Button -->
-                        <button type="button" id="inlineClearBtn" class="btn-inline-clear" onclick="clearInputField()" title="Clear text (Esc)" style="display:none;">
+                        <button type="button" id="inlineClearBtn" class="btn-inline-clear" data-action="clear-input" title="Clear text (Esc)" aria-label="Clear question text" style="display:none;">
                             <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><line x1="18" y1="6" x2="6" y2="18"></line><line x1="6" y1="6" x2="18" y2="18"></line></svg>
                         </button>
                     </div>
-                    <button class="btn-primary" onclick="submitQuery()">
+                    <button type="button" class="btn-primary" data-action="submit-query">
                         <span id="submitSpinner" style="display:none;">
                             <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" class="animate-spin"><path d="M21 12a9 9 0 1 1-6.219-8.56"></path></svg>
                         </span>
@@ -126,30 +127,30 @@
 
                 <!-- Fast Prompt Chips -->
                 <div class="chips-container">
-                    <span class="prompt-chip" onclick="setQuery('Show total sales by product category')">
+                    <button type="button" class="prompt-chip" data-action="set-query" data-query="Show total sales by product category">
                         <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor"><line x1="18" y1="20" x2="18" y2="10"></line><line x1="12" y1="20" x2="12" y2="4"></line><line x1="6" y1="20" x2="6" y2="14"></line></svg>
                         Sales by Category
-                    </span>
-                    <span class="prompt-chip" onclick="setQuery('Which customer segment has the highest churn rate?')">
+                    </button>
+                    <button type="button" class="prompt-chip" data-action="set-query" data-query="Which customer segment has the highest churn rate?">
                         <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor"><path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"></path><circle cx="9" cy="7" r="4"></circle><path d="M23 21v-2a4 4 0 0 0-3-3.87"></path><path d="M16 3.13a4 4 0 0 1 0 7.75"></path></svg>
                         Segment Churn Rates
-                    </span>
-                    <span class="prompt-chip" onclick="setQuery('Show support tickets count and average CSAT by priority')">
+                    </button>
+                    <button type="button" class="prompt-chip" data-action="set-query" data-query="Show support tickets count and average CSAT by priority">
                         <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"></path></svg>
-                        Tickets & CSAT by Priority
-                    </span>
-                    <span class="prompt-chip" onclick="setQuery('Top 10 customers by lifetime spend')">
+                        Tickets &amp; CSAT by Priority
+                    </button>
+                    <button type="button" class="prompt-chip" data-action="set-query" data-query="Top 10 customers by lifetime spend">
                         <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor"><polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2"></polygon></svg>
                         Top 10 VIP Customers
-                    </span>
-                    <span class="prompt-chip" onclick="setQuery('Show active customer count and monthly revenue by region')">
+                    </button>
+                    <button type="button" class="prompt-chip" data-action="set-query" data-query="Show active customer count and monthly revenue by region">
                         <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor"><circle cx="12" cy="12" r="10"></circle><line x1="2" y1="12" x2="22" y2="12"></line><path d="M12 2a15.3 15.3 0 0 1 4 10 15.3 15.3 0 0 1-4 10 15.3 15.3 0 0 1-4-10 15.3 15.3 0 0 1 4-10z"></path></svg>
                         Revenue by Region
-                    </span>
-                    <span class="prompt-chip" onclick="setQuery('Show monthly revenue trend for the past year')">
+                    </button>
+                    <button type="button" class="prompt-chip" data-action="set-query" data-query="Show monthly revenue trend for the past year">
                         <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor"><polyline points="23 6 13.5 15.5 8.5 10.5 1 18"></polyline><polyline points="17 6 23 6 23 12"></polyline></svg>
                         Monthly Revenue Trend
-                    </span>
+                    </button>
                 </div>
 
                 <!-- 4-Stage Closed-Loop Pipeline Tracker -->
@@ -160,7 +161,7 @@
                     </div>
                     <div class="stage-pill" id="step2">
                         <div class="stage-icon-circle">2</div>
-                        <span>SQL Runner & Healing</span>
+                        <span>SQL Runner &amp; Healing</span>
                     </div>
                     <div class="stage-pill" id="step3">
                         <div class="stage-icon-circle">3</div>
@@ -182,7 +183,7 @@
                             <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2"></polygon></svg>
                             Executive Decision Insights
                         </div>
-                        <button class="btn-new-query" onclick="clearQuery()" title="Clear and start a new question">
+                        <button type="button" class="btn-new-query" data-action="clear-workspace" title="Clear and start a new question">
                             <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="1 4 1 10 7 10"></polyline><path d="M3.51 15a9 9 0 1 0 2.13-9.36L1 10"></path></svg>
                             <span>Start New Question</span>
                         </button>
@@ -202,9 +203,9 @@
                             </div>
                             <div style="display: flex; align-items: center; gap: 6px;">
                                 <div class="chart-type-switcher" id="chartTypeSwitcher" style="display: none;">
-                                    <button class="btn-chart-toggle active" id="btnChartBar" onclick="switchActiveChartType('bar')">Bar</button>
-                                    <button class="btn-chart-toggle" id="btnChartLine" onclick="switchActiveChartType('line')">Line</button>
-                                    <button class="btn-chart-toggle" id="btnChartDoughnut" onclick="switchActiveChartType('doughnut')">Doughnut</button>
+                                    <button type="button" class="btn-chart-toggle active" id="btnChartBar" data-action="chart-type" data-type="bar">Bar</button>
+                                    <button type="button" class="btn-chart-toggle" id="btnChartLine" data-action="chart-type" data-type="line">Line</button>
+                                    <button type="button" class="btn-chart-toggle" id="btnChartDoughnut" data-action="chart-type" data-type="doughnut">Doughnut</button>
                                 </div>
                                 <span class="badge-pill" id="chartTypeBadge">CHART</span>
                             </div>
@@ -221,16 +222,16 @@
                                 <div class="card-subtitle">Executed against SQLite in <strong id="execTimeBadge" style="color:var(--accent);">0 ms</strong></div>
                             </div>
                             <div style="display:flex; gap:8px; align-items:center;">
-                                <button class="btn-table-action" id="btnLiveTrace" onclick="openLiveObservabilityModal()" style="display:none;" title="Inspect AI prompts and multi-agent pipeline handoffs for this query">
+                                <button type="button" class="btn-table-action" id="btnLiveTrace" data-action="open-live-trace" style="display:none;" title="Inspect AI prompts and multi-agent pipeline handoffs for this query">
                                     <svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="3"></circle><path d="M2 12s3-7 10-7 10 7 10 7-3 7-10 7-10-7-10-7Z"></path></svg>
                                     <span>Pipeline Trace</span>
                                 </button>
                                 <span class="badge-pill" id="retryBadge">0 Retries</span>
                             </div>
                         </div>
-                        
+
                         <div class="code-container">
-                            <button class="btn-copy-code" onclick="copySqlCode()">
+                            <button type="button" class="btn-copy-code" data-action="copy-sql">
                                 <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor"><rect x="9" y="9" width="13" height="13" rx="2" ry="2"></rect><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"></path></svg>
                                 <span id="copySqlText">Copy</span>
                             </button>
@@ -241,7 +242,7 @@
                             <div>
                                 <div class="card-title" style="font-size:14px;">Data Extract (<span id="rowCountPreview">0</span> rows)</div>
                             </div>
-                            <button class="btn-secondary" onclick="exportPreviewToCSV()" title="Export query result extract as CSV">
+                            <button type="button" class="btn-secondary" data-action="export-preview-csv" title="Export query result extract as CSV">
                                 <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path><polyline points="7 10 12 15 17 10"></polyline><line x1="12" y1="15" x2="12" y2="3"></line></svg>
                                 <span>Export CSV</span>
                             </button>
@@ -259,7 +260,7 @@
         </section>
 
         <!-- TAB 2: DATA SETS VIEWER -->
-        <section id="tab-datasets" class="tab-content">
+        <section id="tab-datasets" class="tab-content" role="tabpanel">
             <div class="card">
                 <div class="card-header">
                     <div>
@@ -267,8 +268,8 @@
                         <div class="card-subtitle">Click a table button to switch views, inspect column types, and filter records</div>
                     </div>
                     <div style="display:flex; gap:10px; align-items:center;">
-                        <input type="text" id="datasetSearchFilter" class="custom-filter" placeholder="Search in table..." onkeyup="filterDatasetRows()">
-                        <button class="btn-secondary" onclick="exportCurrentTableToCSV()" title="Export visible table records as CSV">
+                        <input type="text" id="datasetSearchFilter" class="custom-filter" aria-label="Filter dataset rows" placeholder="Search in table...">
+                        <button type="button" class="btn-secondary" data-action="export-table-csv" title="Export the currently loaded/filtered rows as CSV">
                             <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path><polyline points="7 10 12 15 17 10"></polyline><line x1="12" y1="15" x2="12" y2="3"></line></svg>
                             <span>Export CSV</span>
                         </button>
@@ -313,14 +314,14 @@
         </section>
 
         <!-- TAB 3: METADATA & SCHEMA VIEWER -->
-        <section id="tab-schema" class="tab-content">
+        <section id="tab-schema" class="tab-content" role="tabpanel">
             <div class="card">
                 <div class="card-header">
                     <div>
-                        <div class="card-title">Database Schema & Relational Lineage</div>
-                        <div class="card-subtitle">Detailed entity definitions, primary keys, and parent & child linked connections</div>
+                        <div class="card-title">Database Schema &amp; Relational Lineage</div>
+                        <div class="card-subtitle">Detailed entity definitions, primary keys, and parent &amp; child linked connections</div>
                     </div>
-                    <button class="btn-secondary" onclick="loadSchema()" title="Refresh database schema and relational lineage">
+                    <button type="button" class="btn-secondary" data-action="refresh-schema" title="Refresh database schema and relational lineage">
                         <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="23 4 23 10 17 10"></polyline><polyline points="1 20 1 14 7 14"></polyline><path d="M3.51 9a9 9 0 0 1 14.85-3.36L23 10M1 14l4.64 4.36A9 9 0 0 0 20.49 15"></path></svg>
                         <span>Refresh Lineage</span>
                     </button>
@@ -330,7 +331,7 @@
         </section>
 
         <!-- TAB 4: DASHBOARD VIEWER -->
-        <section id="tab-dashboard" class="tab-content">
+        <section id="tab-dashboard" class="tab-content" role="tabpanel">
             <div class="kpi-grid" id="kpiRow">
                 <div class="kpi-card">
                     <div class="kpi-header">
@@ -385,38 +386,38 @@
         </section>
 
         <!-- TAB 5: HISTORY VIEWER -->
-        <section id="tab-history" class="tab-content">
+        <section id="tab-history" class="tab-content" role="tabpanel">
             <div class="card">
                 <div class="card-header" style="flex-wrap: wrap; gap: 12px;">
                     <div>
                         <div class="card-title">
                             <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="10"></circle><polyline points="12 6 12 12 16 14"></polyline></svg>
-                            Audit Trail & Query Execution History
+                            Audit Trail &amp; Query Execution History
                             <span class="badge-pill" id="historyCountBadge" style="font-size:11px; margin-left:8px;">0 Runs</span>
                         </div>
                         <div class="card-subtitle">Full compliance log of executed queries, latencies, and derived insights. Export or import runs across environments.</div>
                     </div>
                     <div style="display:flex; gap:8px; flex-wrap:wrap; align-items:center;">
                         <!-- Hidden file input for import -->
-                        <input type="file" id="historyFileInput" accept=".json,application/json" style="display:none;" onchange="handleHistoryFileImport(event)">
-                        
-                        <button class="btn-secondary" onclick="exportHistoryJSON()" title="Download entire history as structured JSON bundle">
+                        <input type="file" id="historyFileInput" accept=".json,application/json" style="display:none;">
+
+                        <button type="button" class="btn-secondary" data-action="export-history-json" title="Download entire history as structured JSON bundle">
                             <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path><polyline points="7 10 12 15 17 10"></polyline><line x1="12" y1="15" x2="12" y2="3"></line></svg>
                             <span>Download JSON</span>
                         </button>
-                        <button class="btn-secondary" onclick="exportHistoryCSV()" title="Download entire history as CSV">
+                        <button type="button" class="btn-secondary" data-action="export-history-csv" title="Download entire history as CSV">
                             <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path><polyline points="7 10 12 15 17 10"></polyline><line x1="12" y1="15" x2="12" y2="3"></line></svg>
                             <span>Download CSV</span>
                         </button>
-                        <button class="btn-secondary" onclick="triggerImportHistory()" title="Import history JSON file exported from this or another instance">
+                        <button type="button" class="btn-secondary" data-action="import-history" title="Import history JSON file exported from this or another instance">
                             <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path><polyline points="17 8 12 3 7 8"></polyline><line x1="12" y1="3" x2="12" y2="15"></line></svg>
                             <span>Import JSON</span>
                         </button>
-                        <button class="btn-secondary" onclick="clearAllHistory()" title="Clear all history entries">
+                        <button type="button" class="btn-secondary" data-action="clear-history" title="Clear all history entries">
                             <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="3 6 5 6 21 6"></polyline><path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"></path></svg>
                             <span>Clear</span>
                         </button>
-                        <button class="btn-secondary" onclick="loadHistory()" title="Refresh query history">
+                        <button type="button" class="btn-secondary" data-action="refresh-history" title="Refresh query history">
                             <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="23 4 23 10 17 10"></polyline><polyline points="1 20 1 14 7 14"></polyline><path d="M3.51 9a9 9 0 0 1 14.85-3.36L23 10M1 14l4.64 4.36A9 9 0 0 0 20.49 15"></path></svg>
                             <span>Refresh</span>
                         </button>
@@ -443,27 +444,27 @@
         </section>
 
         <!-- TAB 6: SYSTEM & API STATUS (DIAGNOSTICS) -->
-        <section id="tab-diagnostics" class="tab-content">
+        <section id="tab-diagnostics" class="tab-content" role="tabpanel">
             <!-- Header Card with Summary & Action Controls -->
             <div class="card">
                 <div class="card-header">
                     <div>
                         <div class="card-title">
                             <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M22 12h-4l-3 9L9 3l-3 9H2"></path></svg>
-                            System Health & API Verification
+                            System Health &amp; API Verification
                         </div>
                         <div class="card-subtitle">Verify Google Gemini LLM API status, test connectivity latency, inspect SQLite integrity, and run end-to-end pipeline audits</div>
                     </div>
                     <div style="display:flex; gap:10px; flex-wrap:wrap; align-items:center;">
-                        <button class="btn-secondary" onclick="testLlmApi()" id="btnTestLlm" title="Ping Gemini API and measure round-trip latency">
+                        <button type="button" class="btn-secondary" data-action="test-llm" id="btnTestLlm" title="Ping Gemini API and measure round-trip latency">
                             <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2"></polygon></svg>
-                            <span>Ping & Verify API</span>
+                            <span>Ping &amp; Verify API</span>
                         </button>
-                        <button class="btn-secondary" onclick="testPipelineHealth()" id="btnTestPipeline" title="Execute automated 4-stage pipeline audit">
+                        <button type="button" class="btn-secondary" data-action="test-pipeline" id="btnTestPipeline" title="Execute automated 4-stage pipeline audit">
                             <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="9 11 12 14 22 4"></polyline><path d="M21 12v7a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11"></path></svg>
                             <span>Test 4-Stage Pipeline</span>
                         </button>
-                        <button class="btn-secondary" onclick="loadDiagnostics()" title="Refresh database, system, and API metrics">
+                        <button type="button" class="btn-secondary" data-action="refresh-diagnostics" title="Refresh database, system, and API metrics">
                             <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="23 4 23 10 17 10"></polyline><polyline points="1 20 1 14 7 14"></polyline><path d="M3.51 9a9 9 0 0 1 14.85-3.36L23 10M1 14l4.64 4.36A9 9 0 0 0 20.49 15"></path></svg>
                             <span>Refresh Status</span>
                         </button>
@@ -503,7 +504,7 @@
                                 <span class="diag-val font-mono" id="diagLlmLatency">--</span>
                             </div>
                         </div>
-                        <button class="btn-secondary btn-card-action" onclick="testLlmApi()" title="Run immediate probe to LLM endpoint">
+                        <button type="button" class="btn-secondary btn-card-action" data-action="test-llm" title="Run immediate probe to LLM endpoint">
                             <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2"></polygon></svg>
                             <span>Run Instant API Probe</span>
                         </button>
@@ -540,7 +541,7 @@
                                 <span class="diag-val font-mono"><span id="diagCntOrd">0</span> / <span id="diagCntTick">0</span></span>
                             </div>
                         </div>
-                        <button class="btn-secondary btn-card-action" onclick="loadDiagnostics()" title="Inspect database size, tables, and quick check">
+                        <button type="button" class="btn-secondary btn-card-action" data-action="refresh-diagnostics" title="Inspect database size, tables, and quick check">
                             <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="10"></circle><polyline points="12 6 12 12 14 14"></polyline></svg>
                             <span>Verify Database State</span>
                         </button>
@@ -551,13 +552,13 @@
                         <div class="diag-card-header">
                             <div class="diag-card-title">
                                 <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="2" y="2" width="20" height="8" rx="2" ry="2"></rect><rect x="2" y="14" width="20" height="8" rx="2" ry="2"></rect><line x1="6" y1="6" x2="6.01" y2="6"></line><line x1="6" y1="18" x2="6.01" y2="18"></line></svg>
-                                Server & Environment
+                                Server &amp; Environment
                             </div>
-                            <span class="badge-pill" id="diagServerBadge" style="color:var(--accent); font-size:11px;">Port 8096</span>
+                            <span class="badge-pill" id="diagServerBadge" style="color:var(--accent); font-size:11px;">Port</span>
                         </div>
                         <div class="diag-rows">
                             <div class="diag-row">
-                                <span class="diag-label">Host & Port:</span>
+                                <span class="diag-label">Host &amp; Port:</span>
                                 <span class="diag-val font-mono" id="diagHostPort">127.0.0.1:8096</span>
                             </div>
                             <div class="diag-row">
@@ -581,7 +582,7 @@
                                 <span class="diag-val font-mono" id="diagTimestamp">--</span>
                             </div>
                         </div>
-                        <button class="btn-secondary btn-card-action" onclick="testPipelineHealth()" title="Run automated diagnostic on all 4 pipeline stages">
+                        <button type="button" class="btn-secondary btn-card-action" data-action="test-pipeline" title="Run automated diagnostic on all 4 pipeline stages">
                             <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="9 11 12 14 22 4"></polyline><path d="M21 12v7a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11"></path></svg>
                             <span>Audit 4 Stages</span>
                         </button>
@@ -595,16 +596,16 @@
                     <div>
                         <div class="card-title">
                             <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="4 17 10 11 4 5"></polyline><line x1="12" y1="19" x2="20" y2="19"></line></svg>
-                            Live Verification Console & Activity Stream
+                            Live Verification Console &amp; Activity Stream
                         </div>
                         <div class="card-subtitle">Real-time log of diagnostic handshakes, model response evaluations, and pipeline checkpoint timings</div>
                     </div>
                     <div style="display:flex; gap:8px;">
-                        <button class="btn-secondary" onclick="copyConsoleLogs()" title="Copy entire console log to clipboard">
+                        <button type="button" class="btn-secondary" data-action="copy-console" title="Copy entire console log to clipboard">
                             <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="9" y="9" width="13" height="13" rx="2" ry="2"></rect><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"></path></svg>
                             <span id="copyConsoleBtnText">Copy Logs</span>
                         </button>
-                        <button class="btn-secondary" onclick="clearConsoleLogs()" title="Clear console output">
+                        <button type="button" class="btn-secondary" data-action="clear-console" title="Clear console output">
                             <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="3 6 5 6 21 6"></polyline><path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"></path></svg>
                             <span>Clear</span>
                         </button>
@@ -622,7 +623,7 @@
                     <div>
                         <div class="card-title">
                             <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="10"></circle><line x1="12" y1="16" x2="12" y2="12"></line><line x1="12" y1="8" x2="12.01" y2="8"></line></svg>
-                            Configuration & Dual-Engine Architecture
+                            Configuration &amp; Dual-Engine Architecture
                         </div>
                         <div class="card-subtitle">How ReportAgent manages API credentials and maintains zero downtime</div>
                     </div>
@@ -632,7 +633,7 @@
                         ReportAgent is built with a <strong>dual-engine architecture</strong> that guarantees uninterrupted operation in any deployment scenario:
                     </p>
                     <ul style="margin-left: 20px; margin-bottom: 14px; display:flex; flex-direction:column; gap:6px;">
-                        <li><strong>Gemini 3.1 Flash Lite Engine:</strong> When a valid <code style="background:var(--bg); padding:2px 6px; border-radius:4px; font-family:var(--font-mono); color:var(--accent);">GEMINI_API_KEY</code> is present in <code style="background:var(--bg); padding:2px 6px; border-radius:4px; font-family:var(--font-mono);">.env</code>, all natural language questions are synthesized into optimized SQLite queries using Google DeepMind's Gemini LLM (<code style="background:var(--bg); padding:2px 6px; border-radius:4px; font-family:var(--font-mono); color:var(--accent);">gemini-3.1-flash-lite</code>).</li>
+                        <li><strong>Gemini 3.1 Flash Lite Engine:</strong> When a valid <code style="background:var(--bg); padding:2px 6px; border-radius:4px; font-family:var(--font-mono); color:var(--accent);">GEMINI_API_KEY</code> is present in <code style="background:var(--bg); padding:2px 6px; border-radius:4px; font-family:var(--font-mono);">.env</code> and the optional <code style="background:var(--bg); padding:2px 6px; border-radius:4px; font-family:var(--font-mono);">google-genai</code> SDK is installed (<code style="background:var(--bg); padding:2px 6px; border-radius:4px; font-family:var(--font-mono);">pip install -r requirements-llm.txt</code>), natural language questions are synthesized into optimized SQLite queries using Google DeepMind's Gemini LLM.</li>
                         <li><strong>Offline Heuristic Analytics Engine:</strong> If no API key is configured or when running offline, ReportAgent switches seamlessly to its deterministic semantic rules, calculating exact SQL, generating chart specs, and producing quantitative executive insights with <strong>zero external network calls</strong>.</li>
                         <li><strong>Safe Credentials Protocol:</strong> API keys are never transmitted in full to the client browser, never logged in unmasked plain-text, and never committed to source control.</li>
                     </ul>
@@ -648,8 +649,8 @@
     </main>
 
     <!-- Multi-Agent Observability & Pipeline Trace Modal -->
-    <div id="observabilityModal" class="modal-overlay" style="display:none;" onclick="handleModalBackdropClick(event)">
-        <div class="modal-card observability-modal" onclick="event.stopPropagation()">
+    <div id="observabilityModal" class="modal-overlay" style="display:none;" role="dialog" aria-modal="true" aria-labelledby="obsModalTitle">
+        <div class="modal-card observability-modal">
             <div class="modal-header">
                 <div>
                     <div class="modal-tag">Multi-Agent Observability &amp; Traceability</div>
@@ -658,18 +659,18 @@
                 </div>
                 <div class="modal-header-actions">
                     <div class="obs-view-toggle">
-                        <button class="obs-toggle-btn active" id="btnObsViewTabs" onclick="setObservabilityViewMode('tabs')">Stage Tabs</button>
-                        <button class="obs-toggle-btn" id="btnObsViewAll" onclick="setObservabilityViewMode('all')">All Stages</button>
+                        <button type="button" class="obs-toggle-btn active" id="btnObsViewTabs" data-action="obs-view" data-mode="tabs">Stage Tabs</button>
+                        <button type="button" class="obs-toggle-btn" id="btnObsViewAll" data-action="obs-view" data-mode="all">All Stages</button>
                     </div>
-                    <button class="btn-table-action" onclick="copyTraceJSON()" title="Copy full trace JSON to clipboard">
+                    <button type="button" class="btn-table-action" data-action="copy-trace" title="Copy full trace JSON to clipboard">
                         <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="9" y="9" width="13" height="13" rx="2" ry="2"></rect><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"></path></svg>
                         <span id="copyTraceText">Copy JSON</span>
                     </button>
-                    <button class="btn-table-action" onclick="downloadTraceJSON()" title="Download complete trace as JSON">
+                    <button type="button" class="btn-table-action" data-action="download-trace" title="Download complete trace as JSON">
                         <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path><polyline points="7 10 12 15 17 10"></polyline><line x1="12" y1="15" x2="12" y2="3"></line></svg>
                         <span>Download</span>
                     </button>
-                    <button class="btn-modal-close" onclick="closeObservabilityModal()" title="Close trace inspector (Esc)">&times;</button>
+                    <button type="button" class="btn-modal-close" data-action="close-modal" title="Close trace inspector (Esc)" aria-label="Close trace inspector">&times;</button>
                 </div>
             </div>
 
@@ -689,7 +690,7 @@
         <div class="footer-container">
             <div class="footer-left">
                 <span class="footer-logo">ReportAgent</span>
-                <span class="footer-badge">v1.0.0</span>
+                <span class="footer-badge">v1.2.0</span>
                 <span>Autonomous Business Intelligence &amp; Reporting Framework</span>
             </div>
             <div class="footer-right">

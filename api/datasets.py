@@ -5,11 +5,13 @@ and paginated row extraction.
 """
 
 from fastapi import APIRouter, HTTPException
-from core.config import get_db
+
+from core.config import db_connection
 
 router = APIRouter(tags=["Data Sets"])
 
 VALID_TABLES = ["customers", "products", "orders", "support_tickets"]
+
 
 @router.get("/datasets")
 def api_datasets(table: str = "customers", limit: int = 50, offset: int = 0):
@@ -21,44 +23,43 @@ def api_datasets(table: str = "customers", limit: int = 50, offset: int = 0):
     if offset < 0:
         raise HTTPException(status_code=400, detail="Offset cannot be negative.")
 
-    conn = get_db()
-    cursor = conn.cursor()
+    with db_connection() as conn:
+        cursor = conn.cursor()
 
-    # Precompute row counts for all tables so frontend buttons have counts upfront
-    table_counts = {}
-    for t in VALID_TABLES:
-        cursor.execute(f"SELECT COUNT(*) FROM {t}")
-        table_counts[t] = cursor.fetchone()[0]
+        # Precompute row counts for all tables so frontend buttons have counts upfront
+        table_counts = {}
+        for t in VALID_TABLES:
+            cursor.execute(f'SELECT COUNT(*) FROM "{t}"')
+            table_counts[t] = cursor.fetchone()[0]
 
-    total_count = table_counts[table]
+        total_count = table_counts[table]
 
-    # Column schema metadata for table headers
-    cursor.execute(f"PRAGMA table_info({table})")
-    col_metadata = [
-        {
-            "name": col[1],
-            "type": col[2],
-            "notnull": bool(col[3]),
-            "pk": bool(col[5])
-        }
-        for col in cursor.fetchall()
-    ]
+        # Column schema metadata for table headers
+        cursor.execute(f'PRAGMA table_info("{table}")')
+        col_metadata = [
+            {
+                "name": col[1],
+                "type": col[2],
+                "notnull": bool(col[3]),
+                "pk": bool(col[5])
+            }
+            for col in cursor.fetchall()
+        ]
 
-    # Outgoing foreign keys for table
-    cursor.execute(f"PRAGMA foreign_key_list({table})")
-    fk_list = [
-        {
-            "from_column": fk[3],
-            "to_table": fk[2],
-            "to_column": fk[4]
-        }
-        for fk in cursor.fetchall()
-    ]
+        # Outgoing foreign keys for table
+        cursor.execute(f'PRAGMA foreign_key_list("{table}")')
+        fk_list = [
+            {
+                "from_column": fk[3],
+                "to_table": fk[2],
+                "to_column": fk[4]
+            }
+            for fk in cursor.fetchall()
+        ]
 
-    cursor.execute(f"SELECT * FROM {table} LIMIT ? OFFSET ?", (limit, offset))
-    rows = [dict(row) for row in cursor.fetchall()]
-    columns = [desc[0] for desc in cursor.description] if cursor.description else []
-    conn.close()
+        cursor.execute(f'SELECT * FROM "{table}" LIMIT ? OFFSET ?', (limit, offset))
+        rows = [dict(row) for row in cursor.fetchall()]
+        columns = [desc[0] for desc in cursor.description] if cursor.description else []
 
     return {
         "table": table,

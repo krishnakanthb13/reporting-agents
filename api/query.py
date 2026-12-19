@@ -22,6 +22,6 @@ def api_ask(req: QueryRequest):
         raise HTTPException(status_code=400, detail="Query cannot be empty")
     if len(cleaned_query) > 2000:
         raise HTTPException(status_code=400, detail="Query exceeds maximum allowed length of 2000 characters")
-    
+
     result = agent_pipeline.run_reporting_agent(cleaned_query)
     return JSONResponse(content=result)

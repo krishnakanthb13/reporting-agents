@@ -5,6 +5,9 @@
 [![FastAPI](https://img.shields.io/badge/FastAPI-0.110%2B-009688.svg)](https://fastapi.tiangolo.com/)
 [![SQLite](https://img.shields.io/badge/Database-SQLite3-003B57.svg)](https://www.sqlite.org/)
 
+> **[Explore the ReportAgent Landing Page →](https://krishnakanthb13.github.io/D/2/reporting-agents/)**  
+> Interactive 4-stage pipeline demo, feature tour with real screenshots, quick start guide, security guardrails and FAQ.
+
 > **Autonomous Reporting & Business Intelligence Framework (POC)**  
 > Transform plain-English business questions into audited SQL queries, automated data extracts, interactive visualizations, and executive decision summaries.  
 >  
